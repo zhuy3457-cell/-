@@ -16,7 +16,7 @@ if (process.argv[2]) assert.doesNotMatch(html,/<script\s[^>]*src=|<link rel="sty
 function browser(fetch) {
   const saved = new Map();
   const handlers = new Map();
-  const node = {innerHTML:'',addEventListener(){}};
+  const node = {innerHTML:'',addEventListener(){},focus(){},scrollIntoView(){}};
   const app = {innerHTML:'',querySelector:()=>null,addEventListener:(type,handler)=>handlers.set(type,handler)};
   const searchNodes = new Map(['#searchInput','#searchSubject','#searchStatus','#searchResults']
     .map(id=>[id,{innerHTML:'',value:'',addEventListener(){}}]));
@@ -334,6 +334,53 @@ const clearScope = mistakesBrowser.run('mistakePage(activeSubjectById.get("engli
 assert.match(clearScope,/英语 0.*这科暂无待复练错题/s);
 assert.doesNotMatch(clearScope,/复练本学科|先练最近/);
 console.log('错题本按学科显示数量，优先组最近 10 道，单题复练可以返回原筛选。');
+const reviewRestored = browser();
+reviewRestored.context.backup = JSON.parse(payload);
+reviewRestored.run('mergeBackup(backup)');
+assert.equal(reviewRestored.run('correctedMistakes().get(state.favorites[1])'),'2026-11-22');
+const repeatedMarkup = mistakesBrowser.run(`
+  state.mistakes[wrongMath[0].id].count = 2;
+  state.mistakes[wrongMath[1].id].count = 3;
+  state.mistakes[wrongMath[2].id].count = 2;
+  state.attempts.push({id:wrongMath[1].id,ok:false,date:dateKey(),time:1});
+  mistakePage(activeSubjectById.get('math'));
+`);
+assert.match(repeatedMarkup,/data-start="mistakes\/math\/repeated">先练易错题 3 道/);
+mistakesBrowser.run('start("mistakes/math/repeated")');
+assert.equal(mistakesBrowser.run('JSON.stringify(state.session.ids)'),
+  mistakesBrowser.run('JSON.stringify([wrongMath[1].id,wrongMath[2].id,wrongMath[0].id])'));
+mistakesBrowser.run(`
+  location.hash = '#quiz';
+  const reviewTarget = wrongMath[1];
+  state.session.selected = reviewTarget.options.find(option=>answerMatches(reviewTarget,option));
+  answer(state.session,reviewTarget);
+  state.session.index++;
+  for (const question of [wrongMath[2],wrongMath[0]]) {
+    state.session.selected = question.options.find(option=>!answerMatches(question,option));
+    answer(state.session,question);
+    state.session.index++;
+  }
+`);
+assert.match(mistakesBrowser.run('quizPage()'),/本轮订正.*1 题.*本轮待复练.*2 题/s);
+const correctedMarkup = mistakesBrowser.run(`
+  location.hash = '#mistakes/math/corrected';
+  render();
+  app.innerHTML;
+`);
+assert.match(correctedMarkup,/href="#mistakes\/math">待复练 11/);
+assert.match(correctedMarkup,/href="#mistakes\/math\/corrected">已订正 1/);
+assert.equal((correctedMarkup.match(/data-start="one\//g)??[]).length,1);
+mistakesBrowser.run(`
+  start('one/'+reviewTarget.id,'#mistakes/math/corrected');
+  location.hash = '#quiz';
+  state.session.selected = reviewTarget.options.find(option=>!answerMatches(reviewTarget,option));
+  answer(state.session,reviewTarget);
+`);
+assert.equal(mistakesBrowser.run('state.session.back'),'#mistakes/math/corrected');
+assert.equal(mistakesBrowser.run('correctedMistakes().has(reviewTarget.id)'),false);
+assert.equal(mistakesBrowser.run('mistakeIds().includes(reviewTarget.id)'),true);
+console.log('易错题按错误次数分组，复练结果显示订正进度，已订正题可重做并在答错后回到待复练。');
+
 
 const historyDirectory = browser();
 const printedHistory = JSON.parse(historyDirectory.run(`JSON.stringify(courseCatalog.get('history/上').lessons
