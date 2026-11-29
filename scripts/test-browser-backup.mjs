@@ -334,3 +334,15 @@ const clearScope = mistakesBrowser.run('mistakePage(activeSubjectById.get("engli
 assert.match(clearScope,/英语 0.*这科暂无待复练错题/s);
 assert.doesNotMatch(clearScope,/复练本学科|先练最近/);
 console.log('错题本按学科显示数量，优先组最近 10 道，单题复练可以返回原筛选。');
+
+const historyDirectory = browser();
+const printedHistory = JSON.parse(historyDirectory.run(`JSON.stringify(courseCatalog.get('history/上').lessons
+  .filter(course=>course.textbook).map(course=>course.textbook))`));
+assert.deepEqual(printedHistory.map(item=>item.lessonNumber),Array.from({length:21},(_,index)=>index+1));
+assert.deepEqual(printedHistory.map(item=>item.page),[4,9,15,22,28,33,39,44,52,58,63,67,73,78,84,92,98,102,107,113,119]);
+assert.equal(historyDirectory.run(`historyCourseChecks.every(key=>courseByKey.get(key).textbook.page>0)`),true);
+const historyMarkup = historyDirectory.run(`coursePage(activeSubjectById.get('history'))`);
+assert.match(historyMarkup,/第二单元.*第 8 课.*第三单元.*第 9 课.*第 15 课.*第四单元.*第 16 课.*第 20 课.*第 21 课/s);
+assert.match(historyMarkup,/学史方法与附录.*教材第 121 页.*教材第 122 页.*教材第 123 页.*教材第 124 页.*综合复习/s);
+assert.match(historyDirectory.run(`coursePage(activeSubjectById.get('history'),'history-course-18')`),/教材第 102 页.*期末问答补练/s);
+console.log('历史七上教材目录的单元顺序、21 个起始页码和 4 个参考页与照片一致。');

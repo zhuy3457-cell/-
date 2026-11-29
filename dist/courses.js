@@ -1,3 +1,27 @@
+// Page numbers refer to the printed opening page of each lesson.
+const historyTextbookUnits = [
+  {title:'第一单元 · 史前时期：原始社会与中华文明的起源', lessons:[
+    ['history-map-1',4],['history-map-2',9],['history-map-3',15]
+  ]},
+  {title:'第二单元 · 夏商周时期：奴隶制王朝的更替和向封建社会的过渡', lessons:[
+    ['history-map-4',22],['history-map-5',28],['history-map-6',33],['history-map-7',39],['history-map-8',44]
+  ]},
+  {title:'第三单元 · 秦汉时期：统一多民族封建国家的建立和巩固', lessons:[
+    ['history-course-9',52],['history-course-10',58],['history-course-11',63],['history-course-12',67],
+    ['history-course-13',73],['history-course-14',78],['history-map-15',84]
+  ]},
+  {title:'第四单元 · 三国两晋南北朝时期：政权分立与民族交融', lessons:[
+    ['history-map-16',92],['history-course-17',98],['history-course-18',102],['history-course-19',107],['history-course-20',113]
+  ]},
+  {title:'活动课', lessons:[['history-course-21',119]]}
+];
+const historyTextbookReferences = [
+  ['学史方法（一）如何从出土文物中获取信息',121],
+  ['学史方法（二）如何掌握历史纪年法',122],
+  ['学史方法（三）如何阅读历史地图',123],
+  ['附录 · 中国古代史大事年表（上）',124]
+];
+
 const courseCatalog = (() => {
   const topics = new Map(subjects.flatMap(subject => subject.topics.map(topic => [topic.key, topic])));
   const fullGroup = (key, title = topics.get(key).title) =>
@@ -135,17 +159,15 @@ const courseCatalog = (() => {
     note: '参考修订教材的单元主题和活动安排。'
   }];
   const historyFinal = sevenUpperReview.find(module=>module.key==='history-final-questions');
-  const history = [...historyMindmapModules.map(module => module.key), ...historyCourseChecks]
-    .sort((a, b) => Number(a.split('-').at(-1)) - Number(b.split('-').at(-1)))
-    .map(key => {
-      const lesson = Number(key.split('-').at(-1));
-      const extra = historyFinal.sections.find(section=>section.key==='lesson-'+lesson);
-      const course = topicCourse(key);
-      if (!extra) return {...course, sources: historySources};
-      return makeCourse(key,course.title,course.description,
-        [...course.groups,{key:historyFinal.key+'-'+extra.key,title:'期末问答补练',ids:extra.ids}],
-        course.studyKeys,historySources);
-    });
+  const history = historyTextbookUnits.flatMap(({title,lessons})=>lessons.map(([key,page])=>{
+    const lessonNumber = Number(key.split('-').at(-1));
+    const extra = historyFinal.sections.find(section=>section.key==='lesson-'+lessonNumber);
+    const course = topicCourse(key);
+    const practice = extra ? makeCourse(key,course.title,course.description,
+      [...course.groups,{key:historyFinal.key+'-'+extra.key,title:'期末问答补练',ids:extra.ids}],
+      course.studyKeys,historySources) : {...course,sources:historySources};
+    return {...practice,textbook:{unit:title,page,lessonNumber}};
+  })).concat(['history-chronology','history-source-reading'].map(key=>({...topicCourse(key),sources:historySources})));
   const namedCourses = {
     chinese: {上: [...chinese, ...poemCourses('上')], 下: poemCourses('下')},
     math: {上: math},

@@ -67,6 +67,7 @@ function scopeSummary(scope,subject,term,origin) {
     title:scope.title,
     term:scope.term ?? null,
     description:scope.description ?? '',
+    ...(scope.textbook ? {textbook:scope.textbook} : {}),
     question_count:scope.ids.filter(id=>{
       const question = questions.get(id);
       return question.subject===subject && visibleQuestion(question) && (!term || topics.get(question.topic).term===term);

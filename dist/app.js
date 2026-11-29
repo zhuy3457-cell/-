@@ -266,7 +266,8 @@ const courseSearchIndex = [...courseByKey.values()].filter(course=>enabledStudyT
   const volume = course.term+'册';
   return {course, name, title:normalizeSearch(course.title),
     scope:normalizeSearch([name,volume,'七年级'+volume,'七'+course.term+name,name+volume].join(' ')),
-    detail:normalizeSearch([course.description,lessonByTopic.get(course.key)?.[0]].filter(Boolean).join(' '))};
+    detail:normalizeSearch([course.description,lessonByTopic.get(course.key)?.[0],
+      course.textbook ? '第 '+course.textbook.page+' 页' : ''].filter(Boolean).join(' '))};
 });
 const phraseSearchKey = text => normalizeSearch(text).replace(/[’‘ʼ]/g,"'")
   .replace(/[^\p{L}\p{N}']+/gu,' ').trim();
@@ -423,10 +424,16 @@ function coursePage(subject, key) {
   const done = correctQuestionIds();
   const cards = (items,title)=>items.length ? '<section class="course-list"><h2 class="group-title">'+title+'</h2><div class="topic-list">'+items.map(course=>
     '<a class="row course-row" href="'+courseByKey.get(course.key).href+'"><div><h3>'+esc(course.title)+'</h3><p>'+
-    esc(course.description)+'</p></div><span class="crumb">'+courseProgress(course.ids,done)+'</span></a>').join('')+'</div></section>' : '';
+    (course.textbook ? '教材第 '+course.textbook.page+' 页 · ' : '')+esc(course.description)+'</p></div><span class="crumb">'+courseProgress(course.ids,done)+'</span></a>').join('')+'</div></section>' : '';
+  const textbookDirectory = subject.id==='history' && state.term==='上'
+    ? historyTextbookUnits.map(unit=>cards(unit.lessons.map(([key])=>courseByKey.get(key)),esc(unit.title))).join('')+
+      '<section class="course-list"><h2 class="group-title">学史方法与附录</h2><ul class="reference-list">'+
+      historyTextbookReferences.map(([title,page])=>'<li>'+esc(title)+' · 教材第 '+page+' 页</li>').join('')+'</ul></section>'+
+      cards(lessons.filter(course=>!course.textbook),'综合复习')
+    : cards(lessons,'已收录的课次与单元');
   return pageHead(subject.name+' · 按课练习',termName(),'<a class="crumb" href="#course">全部学科</a>')+
     '<div class="section-head"><a class="crumb" href="#subject/'+subject.id+'">学科题库</a>'+termTabs()+'</div>'+
-    cards(lessons,'已收录的课次与单元')+cards(topics,'知识点练习');
+    textbookDirectory+cards(topics,'知识点练习');
 }
 function courseDetail(course,subject) {
   const done = correctQuestionIds();
@@ -450,7 +457,8 @@ function courseDetail(course,subject) {
     startButton('course/'+course.key+'/'+nextGroup.key,'开始练习','primary','pencil'))+
     (course.groups.length>1 && pending ? startButton('course/'+course.key+'/remaining','未答对的题 · '+pending+' 题','secondary') : '')+
     (course.shortAnswers?.some(task=>task.draftKey) ? '<button type="button" class="btn secondary" data-short-answer-jump>写材料简答</button>' : '');
-  return pageHead(esc(course.title),subject.name+' · 七年级'+course.term+'册 · '+courseProgress(course.ids,done),back)+
+  return pageHead(esc(course.title),subject.name+' · 七年级'+course.term+'册'+
+    (course.textbook ? ' · 教材第 '+course.textbook.page+' 页' : '')+' · '+courseProgress(course.ids,done),back)+
     '<p class="course-description">'+esc(course.description)+'</p><div class="actions course-actions">'+actions+'</div>'+
     '<section class="course-list"><h2 class="group-title">选择题组</h2><div class="topic-list">'+groups+'</div></section>'+
     (links ? '<section class="course-list"><h2 class="group-title">复习资料</h2><div class="actions course-actions">'+links+'</div></section>' : '')+
