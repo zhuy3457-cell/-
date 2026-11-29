@@ -176,10 +176,18 @@ const courseCatalog = (() => {
     const course = makeCourse(key,topic.title,topic.description,groups,[key],topic.sources);
     return {...course,textbook:{unit:chapter.title,page}};
   }));
+  const ecologyReview = sevenUpperReview.find(module=>module.key==='biology-food-web-review');
+  const ecologySectionsByLesson = {
+    ecosystems:['worksheet-six-page-one'],
+    food:['web','energy'],
+    stability:['stability','worksheet-six']
+  };
   const biology = biologyTextbookChapters.flatMap(({title,lessons})=>lessons.map(([slug,page,,,,,,reviewKeys])=>{
     const key = 'bio-textbook-'+slug;
     const topic = topics.get(key);
-    const groups = [fullGroup(key,'随堂小测'),...reviewKeys.map(reviewKey=>fullGroup(reviewKey))];
+    const ecologyGroups = (ecologySectionsByLesson[slug] ?? []).map(sectionKey=>
+      sectionGroup(ecologyReview,ecologyReview.sections.findIndex(section=>section.key===sectionKey)));
+    const groups = [fullGroup(key,'随堂小测'),...reviewKeys.map(reviewKey=>fullGroup(reviewKey)),...ecologyGroups];
     return {...makeCourse(key,topic.title,topic.description,groups,[key,...reviewKeys],topic.sources),
       textbook:{unit:title,page}};
   }));

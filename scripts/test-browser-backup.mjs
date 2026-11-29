@@ -404,3 +404,14 @@ assert.equal(biologyDirectory.run("state.session.ids.includes('bio-midterm-micro
 biologyDirectory.run('start("course/bio-textbook-methods/bio-textbook-methods")');
 assert.equal(biologyDirectory.run('state.session.ids.length'),7);
 console.log('七上生物教材 13 节及起始页、原显微镜题组和新增小测已验证。');
+assert.match(biologyDirectory.run(`coursePage(activeSubjectById.get('biology'),'bio-textbook-food')`),/食物网读表与计数.*能量、数量与污染物/s);
+assert.match(biologyDirectory.run(`coursePage(activeSubjectById.get('biology'),'bio-textbook-stability')`),/自我调节的条件与限度.*学案 6/s);
+for (const [id,expected] of [
+  ['bio-textbook-environment-4',/对照组.*25 ℃.*湿润土壤/s],
+  ['bio-textbook-adaptation-4',/55\.9%.*63\.7%.*69\.7%/s],
+  ['hist-map-early-settlement-comparison',/河姆渡.*骨哨.*半坡.*陶埙/s]
+]) {
+  biologyDirectory.context.tableQuestionId = id;
+  assert.match(biologyDirectory.run(`readingMaterial(questionById.get(tableQuestionId),true)`),expected);
+}
+console.log('生物生态专题入口、鼠妇与湿度数据表、历史聚落对照题已验证。');

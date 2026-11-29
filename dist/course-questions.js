@@ -1,5 +1,5 @@
 function addCourseQuestions(subjectId, key, title, description, items, {term = '上', sources = []} = {}) {
-  const questions = items.map(([prompt, options, answer, explanation], index) => ({
+  const questions = items.map(([prompt, options, answer, explanation, table], index) => ({
     id: key + '-' + (index + 1),
     topic: key,
     subject: subjectId,
@@ -7,7 +7,8 @@ function addCourseQuestions(subjectId, key, title, description, items, {term = '
     prompt,
     options,
     correct: options[answer],
-    explanation
+    explanation,
+    ...(table ? {table} : {})
   }));
   subjects.find(subject => subject.id === subjectId).topics.push({
     key, title, term, description, questions, sources
