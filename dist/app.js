@@ -427,7 +427,8 @@ function coursePage(subject, key) {
     (course.textbook ? '教材第 '+course.textbook.page+' 页 · ' : '')+esc(course.description)+'</p></div><span class="crumb">'+courseProgress(course.ids,done)+'</span></a>').join('')+'</div></section>' : '';
   const textbook = state.term==='上' && {
     history:{units:historyTextbookUnits,keyFor:id=>id,references:historyTextbookReferences,referenceTitle:'学史方法与附录'},
-    geography:{units:geographyTextbookChapters,keyFor:id=>'geo-textbook-'+id,references:geographyTextbookReferences,referenceTitle:'附录与附图'}
+    geography:{units:geographyTextbookChapters,keyFor:id=>'geo-textbook-'+id,references:geographyTextbookReferences,referenceTitle:'附录与附图'},
+    biology:{units:biologyTextbookChapters,keyFor:id=>'bio-textbook-'+id,references:biologyTextbookReferences,referenceTitle:'单元小结与附录'}
   }[subject.id];
   const textbookDirectory = textbook ? textbook.units.map(unit=>cards(
     unit.lessons.map(([id])=>courseByKey.get(textbook.keyFor(id))),

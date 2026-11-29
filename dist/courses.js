@@ -176,6 +176,13 @@ const courseCatalog = (() => {
     const course = makeCourse(key,topic.title,topic.description,groups,[key],topic.sources);
     return {...course,textbook:{unit:chapter.title,page}};
   }));
+  const biology = biologyTextbookChapters.flatMap(({title,lessons})=>lessons.map(([slug,page,,,,,,reviewKeys])=>{
+    const key = 'bio-textbook-'+slug;
+    const topic = topics.get(key);
+    const groups = [fullGroup(key,'随堂小测'),...reviewKeys.map(reviewKey=>fullGroup(reviewKey))];
+    return {...makeCourse(key,topic.title,topic.description,groups,[key,...reviewKeys],topic.sources),
+      textbook:{unit:title,page}};
+  }));
   const namedCourses = {
     chinese: {上: [...chinese, ...poemCourses('上')], 下: poemCourses('下')},
     math: {上: math},
@@ -198,7 +205,7 @@ const courseCatalog = (() => {
         laterPage,...extraPages
       ].sort((a,b)=>a.pageNumber-b.pageNumber),[module.key]);
     }))},
-    biology: {上: biologyReviewModules.map(module => topicCourse(module.key))}
+    biology: {上: [...biology,...biologyReviewModules.map(module=>topicCourse(module.key))]}
   };
   const groupedTopicKeys = new Set(['dictation-upper', 'dictation-lower', 'rational', 'algebra', 'geometry']);
   const reviewLessons = sevenUpperReview.map(module=>({

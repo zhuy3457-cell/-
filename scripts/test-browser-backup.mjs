@@ -387,3 +387,20 @@ for (const [key,summary,count] of [
   assert.equal(geographyDirectory.run(`allQuestions.filter(question=>question.topic===geoLesson && question.id.startsWith(geoLesson+'-')).length`),count);
 }
 console.log('七上地理 20 个教材条目按照片顺序、页码展示，均有讲解和随堂练习，原读图题可从教材课次进入。');
+
+const biologyDirectory = browser();
+const printedBiology = JSON.parse(biologyDirectory.run(`JSON.stringify(courseCatalog.get('biology/上').lessons
+  .filter(course=>course.textbook).map(course=>[course.key,course.textbook.page]))`));
+assert.deepEqual(printedBiology.map(([,page])=>page),[3,9,31,38,51,62,68,83,96,104,111,125,128]);
+for (const [key] of printedBiology) {
+  biologyDirectory.context.bioLesson = key;
+  assert.match(biologyDirectory.run(`coursePage(activeSubjectById.get('biology'),bioLesson)`),
+    /核心要点.*易错提醒.*试做例题.*随堂小测/s,key);
+}
+assert.match(biologyDirectory.run(`coursePage(activeSubjectById.get('biology'))`),
+  /走进生命世界.*生态系统和生物圈.*生物体的结构层次.*生物的命名与分类.*教材第 139 页.*综合复习/s);
+biologyDirectory.run('start("course/bio-textbook-methods/bio-review-microscope")');
+assert.equal(biologyDirectory.run("state.session.ids.includes('bio-midterm-micro-focus-sequence')"),true);
+biologyDirectory.run('start("course/bio-textbook-methods/bio-textbook-methods")');
+assert.equal(biologyDirectory.run('state.session.ids.length'),7);
+console.log('七上生物教材 13 节及起始页、原显微镜题组和新增小测已验证。');
