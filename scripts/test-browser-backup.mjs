@@ -454,3 +454,19 @@ assert.match(mapAndRecallCourses.run(`coursePage(activeSubjectById.get('history'
 assert.match(mapAndRecallCourses.run(`coursePage(activeSubjectById.get('geography'),'geo-textbook-map-choice')`),/图说地理.*第 1–10 题/s);
 assert.match(mapAndRecallCourses.run(`readingMaterial(questionById.get('geo-classroom-map-worksheets-1'),true)`),/指北针.*城楼.*左下方.*粮草区.*右上方/s);
 assert.equal(mapAndRecallCourses.run("questionById.get('geo-classroom-map-worksheets-11').correct"),'西北');
+
+const courseNavigation = browser();
+const startPage = courseNavigation.run('coursePage()');
+assert.match(startPage,/学案与试卷.*history-midterm-recall-1-10.*geo-classroom-map-worksheets.*bio-practice-one-paper.*english-classroom-pages-3-4/s);
+const geographyPage = courseNavigation.run(`coursePage(activeSubjectById.get('geography'))`);
+assert.match(geographyPage,/学案与试卷.*geo-classroom-map-worksheets.*第一章/s);
+assert.equal(geographyPage.match(/href="#course\/geography\/geo-classroom-map-worksheets"/g).length,1);
+assert.match(courseNavigation.run(`coursePage(activeSubjectById.get('biology'),'bio-practice-one-paper')`),/开始练习 · 第 1 页/);
+courseNavigation.run('start("course/bio-practice-one-paper/bio-practice-one-paper-page-2")');
+courseNavigation.run('state.session.index = 2');
+assert.match(courseNavigation.run('coursePage()'),/继续上次练习.*第 2 页.*第 3 \/ 7 题/s);
+assert.match(courseNavigation.run(`coursePage(activeSubjectById.get('biology'))`),/href="#quiz".*继续上次练习/s);
+assert.doesNotMatch(courseNavigation.run(`coursePage(activeSubjectById.get('geography'))`),/继续上次练习/);
+courseNavigation.run('state.session.index = state.session.ids.length');
+assert.doesNotMatch(courseNavigation.run('coursePage()'),/继续上次练习/);
+console.log('课程目录快捷入口、分组名称和未完成续练已验证。');

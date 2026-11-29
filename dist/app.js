@@ -400,6 +400,34 @@ function courseEntry(subject) {
     '<span class="pack-entry-label">打开目录</span></a>';
 }
 const courseProgress = (ids, done) => '已答对 '+ids.filter(id=>done.has(id)).length+' / '+ids.length+' 题';
+const classroomCourseKeys = {
+  history:['history-midterm-recall-1-10'],
+  geography:['geo-classroom-map-worksheets'],
+  biology:['bio-practice-one-paper','bio-midterm-mock-paper','bio-chapters-1-3-recall'],
+  english:['english-classroom-pages-3-4'],
+  math:['math-observe-abstract-5-1']
+};
+const directoryShortcutKeys = [
+  classroomCourseKeys.history[0],classroomCourseKeys.geography[0],
+  classroomCourseKeys.biology[0],classroomCourseKeys.english[0]
+];
+
+function courseCards(items,title,done) {
+  if (!items.length) return '';
+  return '<section class="course-list"><h2 class="group-title">'+title+'</h2><div class="topic-list">'+items.map(course=>
+    '<a class="row course-row" href="'+courseByKey.get(course.key).href+'"><div><h3>'+esc(course.title)+'</h3><p>'+
+    (course.textbook ? '教材第 '+course.textbook.page+' 页 · ' : '')+esc(course.description)+'</p></div><span class="crumb">'+courseProgress(course.ids,done)+'</span></a>').join('')+'</div></section>';
+}
+
+function courseResume(courseSubject) {
+  const current = state.session;
+  if (!current?.key?.startsWith('course/') || endOfSession(current) || !isActiveSession(current)) return '';
+  const course = courseByKey.get(current.key.split('/')[1]);
+  if (!course || course.term!==state.term || (courseSubject && courseSubject.id!==course.subjectId)) return '';
+  return '<a class="row course-row course-resume" href="#quiz"><div><h3>继续上次练习</h3><p>'+
+    esc(current.label || course.title)+'</p></div><span class="crumb">第 '+(current.index+1)+' / '+current.ids.length+' 题</span></a>';
+}
+
 function coursePage(subject, key) {
   if (!subject) {
     const cards = activeSubjects.map(item=>{
@@ -408,8 +436,10 @@ function coursePage(subject, key) {
       return '<a class="subject-card" href="#course/'+item.id+'"><div class="subject-head"><span class="subject-icon '+item.tone+'">'+
         icon(item.icon)+'</span><h3>'+item.name+'</h3></div><div class="subject-foot"><span>'+summary+'</span><strong>选课</strong></div></a>';
     }).join('');
-    return pageHead('按课练习',termName()+' · 按学科查看已收录的课次与单元。',bankLink)+
-      '<div class="section-head"><h2 class="group-title">学科目录</h2>'+termTabs()+'</div><div class="subject-grid">'+cards+'</div>';
+    const shortcuts = directoryShortcutKeys.map(id=>courseByKey.get(id)).filter(course=>course?.term===state.term);
+    return pageHead('按课练习',termName()+' · 按学科查看已收录的课次与单元。',bankLink)+courseResume()+
+      '<div class="section-head"><h2 class="group-title">学科目录</h2>'+termTabs()+'</div><div class="subject-grid">'+cards+'</div>'+
+      courseCards(shortcuts,'学案与试卷',correctQuestionIds());
   }
   if (key) {
     const course = courseByKey.get(key);
@@ -422,9 +452,10 @@ function coursePage(subject, key) {
   }
   const {lessons,topics} = courseCatalog.get(subject.id+'/'+state.term);
   const done = correctQuestionIds();
-  const cards = (items,title)=>items.length ? '<section class="course-list"><h2 class="group-title">'+title+'</h2><div class="topic-list">'+items.map(course=>
-    '<a class="row course-row" href="'+courseByKey.get(course.key).href+'"><div><h3>'+esc(course.title)+'</h3><p>'+
-    (course.textbook ? '教材第 '+course.textbook.page+' 页 · ' : '')+esc(course.description)+'</p></div><span class="crumb">'+courseProgress(course.ids,done)+'</span></a>').join('')+'</div></section>' : '';
+  const classroomKeys = new Set(classroomCourseKeys[subject.id] ?? []);
+  const classroom = lessons.filter(course=>classroomKeys.has(course.key));
+  const otherLessons = lessons.filter(course=>!classroomKeys.has(course.key));
+  const cards = (items,title)=>courseCards(items,title,done);
   const textbook = state.term==='上' && {
     history:{units:historyTextbookUnits,keyFor:id=>id,references:historyTextbookReferences,referenceTitle:'学史方法与附录'},
     geography:{units:geographyTextbookChapters,keyFor:id=>'geo-textbook-'+id,references:geographyTextbookReferences,referenceTitle:'附录与附图'},
@@ -435,16 +466,16 @@ function coursePage(subject, key) {
     esc(unit.title)+(unit.page?' · 教材第 '+unit.page+' 页':'')
   )).join('')+'<section class="course-list"><h2 class="group-title">'+textbook.referenceTitle+'</h2><ul class="reference-list">'+
     textbook.references.map(([title,page])=>'<li>'+esc(title)+(page?' · 教材第 '+page+' 页':'')+'</li>').join('')+
-    '</ul></section>'+cards(lessons.filter(course=>!course.textbook),'综合复习') : cards(lessons,'已收录的课次与单元');
+    '</ul></section>'+cards(otherLessons.filter(course=>!course.textbook),'综合复习') : cards(otherLessons,'已收录的课次与单元');
   return pageHead(subject.name+' · 按课练习',termName(),'<a class="crumb" href="#course">全部学科</a>')+
     '<div class="section-head"><a class="crumb" href="#subject/'+subject.id+'">学科题库</a>'+termTabs()+'</div>'+
-    textbookDirectory+cards(topics,'知识点练习');
+    courseResume(subject)+cards(classroom,'学案与试卷')+textbookDirectory+cards(topics,'知识点练习');
 }
 function courseDetail(course,subject) {
   const done = correctQuestionIds();
   const pending = course.ids.filter(id=>!done.has(id)).length;
   const current = state.session;
-  const canResume = current?.back===course.href && !endOfSession(current);
+  const canResume = current?.back===course.href && isActiveSession(current) && !endOfSession(current);
   const unit = course.key.startsWith('unit-');
   const nextGroup = course.groups.find(group=>group.ids.some(id=>!done.has(id))) ?? course.groups[0];
   const printedLesson = course.textbook && lessonByTopic.get(course.key);
@@ -462,7 +493,7 @@ function courseDetail(course,subject) {
     startButton('course/'+course.key+'/'+group.key,'做这组','secondary')+'</div>').join('');
   const back = '<a class="crumb" href="#course/'+subject.id+'">返回'+subject.name+'课程目录</a>';
   const actions = (canResume ? '<a class="btn primary" href="#quiz">继续'+(unit?'本单元':'本课')+'练习</a>' :
-    startButton('course/'+course.key+'/'+nextGroup.key,'开始练习','primary','pencil'))+
+    startButton('course/'+course.key+'/'+nextGroup.key,'开始练习 · '+nextGroup.title,'primary','pencil'))+
     (course.groups.length>1 && pending ? startButton('course/'+course.key+'/remaining','未答对的题 · '+pending+' 题','secondary') : '')+
     (course.shortAnswers?.some(task=>task.draftKey) ? '<button type="button" class="btn secondary" data-short-answer-jump>写材料简答</button>' : '');
   return pageHead(esc(course.title),subject.name+' · 七年级'+course.term+'册'+
