@@ -692,15 +692,42 @@ function lessonPage(topic) {
     '</section><div class="actions">'+practice+'</div>'+(refs?'<ul class="reference-list" aria-label="教材参考">'+refs+'</ul>':'')+'</article>';
 }
 const empty = (heading, copy, glyph) => '<div class="empty"><span class="metric-icon">'+icon(glyph)+'</span><h2>'+heading+'</h2><p>'+copy+'</p><a class="btn primary" href="#bank">去学科题库</a></div>';
-function mistakePage() {
-  const ids = mistakeIds().sort((a,b)=>state.mistakes[b].time-state.mistakes[a].time);
-  return pageHead('错题本','答错的题会自动收录，答对后移出错题本。',homeLink)+(ids.length
-    ? '<div class="section-head"><h2>待复练 · '+ids.length+' 题</h2>'+startButton('mistakes','复练全部错题')+'</div><div class="topic-list">'+ids.map(id=>{
-      const q=questionById.get(id);
-      const topic=topicByKey.get(q.topic);
-      return '<article class="row"><div><h3>'+esc(q.prompt)+'</h3><p>'+topic.subject.name+' · '+topic.title+' · 已错 '+state.mistakes[id].count+' 次</p></div>'+startButton('one/'+id,'重做这题','secondary')+'</article>';
-    }).join('')+'</div>'
-    : empty('还没有待复练的错题','开始练习后，可以回到这里复习。','notebook'));
+const recentMistakeLimit = 10;
+const mistakesHref = subjectId => activeSubjectById.has(subjectId) ? '#mistakes/'+subjectId : '#mistakes';
+const orderMistakes = ids => ids.sort((a,b)=>state.mistakes[b].time-state.mistakes[a].time);
+function mistakePage(subject) {
+  const allIds = mistakeIds();
+  const counts = new Map();
+  for (const id of allIds) {
+    const key = questionById.get(id).subject;
+    counts.set(key,(counts.get(key) ?? 0)+1);
+  }
+  const subjectId = subject?.id ?? '';
+  const href = mistakesHref(subjectId);
+  const filters = [['','全部',allIds.length],...activeSubjects
+    .filter(item=>counts.has(item.id) || item.id===subjectId)
+    .map(item=>[item.id,item.name,counts.get(item.id) ?? 0])];
+  const tabs = '<nav class="record-filter" aria-label="按学科筛选错题">'+filters.map(([id,name,count])=>
+    '<a class="btn secondary" '+(id===subjectId?'aria-current="true" ':'')+'href="'+mistakesHref(id)+'">'+esc(name)+' '+count+'</a>'
+  ).join('')+'</nav>';
+  const heading = pageHead('错题本','答错的题会自动收录，答对后移出错题本。',homeLink);
+  const ids = orderMistakes(subjectId ? allIds.filter(id=>questionById.get(id).subject===subjectId) : allIds);
+  if (!ids.length) {
+    return heading+tabs+empty(subject ? '这科暂无待复练错题' : '还没有待复练的错题','开始练习后，可以回到这里复习。','notebook');
+  }
+  const key = subjectId ? 'mistakes/'+subjectId : 'mistakes';
+  const recent = ids.length>recentMistakeLimit
+    ? startButton('mistakes/'+(subjectId || 'all')+'/recent','先练最近 '+recentMistakeLimit+' 道','primary')
+    : '';
+  const actions = recent+startButton(key,subject?'复练本学科':'复练全部错题',recent?'secondary':'primary');
+  const rows = ids.map(id=>{
+    const question = questionById.get(id);
+    const topic = topicByKey.get(question.topic);
+    return '<article class="row"><div><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · 已错 '+state.mistakes[id].count+' 次</p></div>'+
+      startButton('one/'+id,'重做这题','secondary','',href)+'</article>';
+  }).join('');
+  return heading+tabs+'<div class="section-head"><h2>待复练 · '+ids.length+' 题</h2><div class="saved-actions">'+actions+
+    '</div></div><div class="topic-list">'+rows+'</div>';
 }
 function favoriteButton(id) {
   const selected = state.favorites.includes(id);
@@ -933,7 +960,7 @@ function historyList(subject, page) {
     '<span>'+current+' / '+lastPage+' 页</span>'+
     (current<lastPage?'<a class="btn secondary" href="'+historyLink(subject,current+1)+'">下一页</a>':'')+'</nav>' : '';
   return '<section class="history-list"><div class="section-head"><h2>答题明细</h2><span>'+records.length+' 条</span></div>'+
-    '<nav class="history-filter" aria-label="按学科筛选答题明细">'+tabs+'</nav>'+
+    '<nav class="record-filter" aria-label="按学科筛选答题明细">'+tabs+'</nav>'+
     (rows?'<ul class="topic-list">'+rows+'</ul>'+paging:empty('暂无作答记录','完成一道题后，可以在这里打开题目和解析。','pencil'))+'</section>';
 }
 function recordPage(encodedRef, subject, page) {
@@ -1023,11 +1050,16 @@ function dailyQuestions(term = state.term, date = dateKey()) {
 function start(key, backTarget) {
   let ids, label, back, worksheet;
   const [kind, id, term, count, difficulty] = key.split('/');
+  const singleMistakeBack = kind==='one' && backTarget===mistakesHref(questionById.get(id)?.subject) ? backTarget : '#mistakes';
   const current = state.session;
   const dailyDate = kind==='daily' ? dateKey() : null;
   const currentDailyTerm = current?.dailyTerm ?? topicByKey.get(questionById.get(current?.ids[0])?.topic)?.term;
   const sameDaily = !dailyDate || (currentDailyTerm===state.term && (current.dailyDate ?? dailyDate)===dailyDate);
   if (current?.key===key && sameDaily && isActiveSession(current) && !endOfSession(current)) {
+    if (kind==='one' && current.back!==singleMistakeBack) {
+      current.back = singleMistakeBack;
+      save();
+    }
     location.hash = 'quiz';
     return;
   }
@@ -1123,10 +1155,17 @@ function start(key, backTarget) {
     if (!activeSubjectById.has(topic?.subject.id)) return;
     ids = mistakeIds().filter(qid=>questionById.get(qid).topic===id);
     label = topic.title+' · 错题复练'; back = '#stats';
-  } else {
-    ids = kind === 'one' ? [id] : mistakeIds();
-    label = '错题复练'; back = '#mistakes';
-  }
+  } else if (kind === 'mistakes') {
+    const subject = activeSubjectById.get(id);
+    if (id && id!=='all' && !subject) return;
+    ids = orderMistakes(mistakeIds().filter(questionId=>!subject || questionById.get(questionId).subject===id));
+    if (term==='recent') ids = ids.slice(0,recentMistakeLimit);
+    label = (subject ? subject.name+' · ' : '')+'错题复练';
+    back = mistakesHref(id);
+  } else if (kind === 'one') {
+    ids = [id];
+    label = '错题复练'; back = singleMistakeBack;
+  } else return;
   if (!ids.length || !ids.every(isActiveQuestion)) return;
   state.session = {key, ids, label, back, index:0, answers:[], selected:'',
     ...(worksheet ? {worksheet} : {}), ...(dailyDate ? {dailyDate,dailyTerm:state.term} : {})};
@@ -1371,9 +1410,9 @@ function quizPage() {
     const right = s.answers.filter(a=>a.ok).length;
     const wrong = missedSessionIds(s).length;
     const retry = s.key.startsWith('mixed/') ? startButton(s.key,'再出一组','secondary')
-      : (/^(mistakes$|session-mistakes$|topic-mistakes\/|review-remaining\/|course\/[^/]+\/remaining$)/.test(s.key) ? '' : startButton(s.key,'再练一遍','secondary','',s.back));
+      : (/^(mistakes(?:\/|$)|session-mistakes$|topic-mistakes\/|review-remaining\/|course\/[^/]+\/remaining$)/.test(s.key) ? '' : startButton(s.key,'再练一遍','secondary','',s.back));
     const nextAction = wrong
-      ? '<a class="btn secondary" href="#mistakes">查看错题本</a>'+startButton('session-mistakes','重练本组 '+wrong+' 道错题','primary','notebook')
+      ? '<a class="btn secondary" href="'+(s.back.split('/')[0]==='#mistakes' ? s.back : '#mistakes')+'">查看错题本</a>'+startButton('session-mistakes','重练本组 '+wrong+' 道错题','primary','notebook')
       : '<a class="btn primary" href="'+s.back+'">返回'+backLabel+'</a>';
     const view = wrong && s.resultView==='mistakes' ? 'mistakes' : 'all';
     const filter = wrong ? '<div class="segmented" role="group" aria-label="答题回顾筛选">'+
@@ -1444,7 +1483,7 @@ function render(moveFocus = false) {
     }
     app.innerHTML = topic ? lessonPage(topic) : empty('找不到这个知识点','可以重新搜索或按学科浏览。','book');
   }
-  else if (page==='mistakes') app.innerHTML = mistakePage();
+  else if (page==='mistakes') app.innerHTML = mistakePage(subject);
   else if (page==='favorites') app.innerHTML = favoritePage();
   else if (page==='stats') app.innerHTML = statsPage(historyScope(subjectId),Number(courseKey));
   else if (page==='record') app.innerHTML = recordPage(subjectId,courseKey,Number(recordPageNumber));
