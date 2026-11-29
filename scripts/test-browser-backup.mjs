@@ -18,8 +18,10 @@ function browser(fetch) {
   const handlers = new Map();
   const node = {innerHTML:'',addEventListener(){}};
   const app = {innerHTML:'',querySelector:()=>null,addEventListener:(type,handler)=>handlers.set(type,handler)};
+  const searchNodes = new Map(['#searchInput','#searchSubject','#searchStatus','#searchResults']
+    .map(id=>[id,{innerHTML:'',value:'',addEventListener(){}}]));
   const context = vm.createContext({
-    document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:node,getElementById:()=>null},
+    document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:searchNodes.get(selector)??node,getElementById:()=>null},
     window:{addEventListener(){}},location:{hash:'#home',protocol:fetch?'https:':'file:'},
     crypto:webcrypto,fetch,
     localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)}
@@ -220,3 +222,115 @@ assert.doesNotMatch(morning.run('quizPage()'),/完整参考句/);
 morning.run("state.session.answers[7]={ok:true,fields:['How many bottles'],raw:'How many bottles'}");
 assert.match(morning.run('quizPage()'),/完整参考句.*How many bottles of juice does Amy buy\?/s);
 console.log('Unit 5 明早默写按原题顺序呈现，完整参考句在答后显示。');
+
+const daily = browser();
+daily.run(`
+  const practiceDate = '2026-11-28';
+  const priorDate = '2026-11-27';
+  const termIds = term => activeSubjects.flatMap(subject=>topicsIn(subject,term)
+    .flatMap(topic=>topic.questions.map(question=>question.id)));
+  const subjectOf = id => questionById.get(id).subject;
+  const [wrong, recovered, anotherWrong] = activeSubjects
+    .map(subject=>topicsIn(subject,'上').flatMap(topic=>topic.questions)[0]?.id).filter(Boolean);
+  state.attempts = [
+    {id:wrong,ok:false,date:priorDate,time:1},
+    {id:recovered,ok:true,date:priorDate,time:2},
+    {id:recovered,ok:false,date:priorDate,time:1},
+    {id:anotherWrong,ok:false,date:priorDate,time:1}
+  ];
+  const scheduled = dailyQuestions('上',practiceDate);
+`);
+assert.equal(daily.run('scheduled.length'),5);
+assert.equal(daily.run('new Set(scheduled.map(subjectOf)).size'),5);
+assert.equal(daily.run('scheduled.slice(0,2).includes(wrong) && scheduled.slice(0,2).includes(anotherWrong)'),true);
+assert.equal(daily.run('scheduled.includes(recovered)'),false);
+daily.run('state.attempts.push({id:wrong,ok:true,date:practiceDate,time:3});');
+assert.equal(daily.run('JSON.stringify(dailyQuestions("上",practiceDate))===JSON.stringify(scheduled)'),true);
+assert.equal(daily.run('dailyQuestions("下",practiceDate).length'),0);
+daily.run('state.attempts=termIds("上").map(id=>({id,ok:true,date:priorDate}));');
+assert.equal(daily.run('new Set(dailyQuestions("上",practiceDate)).size'),5);
+daily.run('start("daily"); state.session.index=1; start("daily");');
+assert.equal(daily.run('state.session.index'),1);
+assert.equal(daily.run('state.session.dailyTerm'), '上');
+daily.run('state.session.index=1; state.session.dailyDate="2000-01-01"; start("daily");');
+assert.equal(daily.run('state.session.index'),0);
+assert.equal(daily.run('state.session.dailyDate'),daily.run('dateKey()'));
+console.log('七上每日练习优先选取旧错题和新题，覆盖不同学科，并正确处理续练和跨日。');
+
+const upperOnly = browser();
+upperOnly.run(`
+  const hiddenTopic = 'civics-online-protection';
+  const hiddenId = hiddenTopic+'-1';
+  state.attempts = [{id:hiddenId,ref:'hidden-old',ok:false,date:'2026-11-27',time:1}];
+  state.mistakes = {[hiddenId]:{count:1,time:1}};
+  state.favorites = [hiddenId];
+`);
+assert.match(upperOnly.run("coursePage(activeSubjectById.get('civics'),'civics-life-responsibility')"),/珍爱生命与责任担当/);
+assert.match(upperOnly.run("coursePage(activeSubjectById.get('civics'),hiddenTopic)"),/当前未开放/);
+assert.equal(upperOnly.run('studyHref(hiddenTopic)'), '');
+assert.equal(upperOnly.run('topicSearchIndex.some(entry=>entry.topic.term==="下")'),false);
+assert.equal(upperOnly.run('courseSearchIndex.some(entry=>entry.course.term==="下")'),false);
+assert.equal(upperOnly.run('questionSearchIndex.some(entry=>entry.question.id===hiddenId)'),false);
+assert.doesNotMatch(upperOnly.run('mixedPage()'),/下册|data-term=/);
+assert.doesNotMatch(upperOnly.run('historyList("",1)'),/hidden-old/);
+assert.match(upperOnly.run('recordPage("hidden-old","all",1)'),/所属册次暂未开放/);
+assert.doesNotMatch(upperOnly.run('favoritePage()+mistakePage()'),/参加活动的人数/);
+upperOnly.run('start("search-question/"+hiddenId); start("mixed/all/下/5")');
+assert.equal(upperOnly.run('state.session'),null);
+assert.match(upperOnly.run('JSON.stringify(backupPayload())'),/hidden-old/);
+assert.equal(upperOnly.run('backupPayload().favorites[0]'), 'civics-online-protection-1');
+console.log('七下在课程、搜索、组卷、错题、收藏和历史明细中隐藏，已有作答和收藏仍随备份保留。');
+
+const searchBrowser = browser();
+function searchFor(query, subject = '') {
+  searchBrowser.context.requestedQuery = query;
+  searchBrowser.context.requestedSubject = subject;
+  return searchBrowser.run(`
+    searchInput.value = requestedQuery;
+    searchSubject.value = requestedSubject;
+    search();
+    ({markup:results.innerHTML,status:searchStatus.textContent});
+  `);
+}
+const temperature = searchFor('七上地理气温年较差');
+assert.match(temperature.markup,/data-search-course="geo-temperature-year-range".*data-key="geo-temperature-year-range" data-search-action="learn"/s);
+assert.equal((temperature.markup.match(/data-key="geo-temperature-year-range"/g)??[]).length,1);
+assert.match(searchFor('生物 蒸腾作用').markup,/data-search-course="bio-leaf-transpiration"/);
+assert.match(searchFor('政治：珍爱生命').markup,/data-search-course="civics-life-responsibility"/);
+assert.match(searchFor('生物与细胞').markup,/生物与细胞/);
+assert.match(searchFor('英语第三单元第44条').markup,/data-phrase-id=/);
+assert.equal(searchFor('地理七下季风').markup,'');
+assert.match(searchFor('地理七下季风').status,/只开放七年级上册/);
+assert.match(searchFor('七上地理气温年较差','history').status,/与筛选不同/);
+assert.match(searchFor('历史').markup,/data-search-course=/);
+searchBrowser.run('start("course/geo-temperature-year-range/geo-temperature-year-range")');
+assert.equal(searchBrowser.run('state.session.ids.length'),3);
+console.log('已核对七上搜索的学科简称、连写、课文词组编号、讲解入口以及搜索后组题。');
+
+const mistakesBrowser = browser();
+mistakesBrowser.run(`
+  const wrongMath = allQuestions.filter(question=>isActiveQuestion(question.id) && question.subject==='math' && question.options).slice(0,12);
+  const wrongEnglish = allQuestions.find(question=>isActiveQuestion(question.id) && question.subject==='english');
+  state.mistakes = Object.fromEntries([...wrongMath,wrongEnglish].map((question,index)=>[question.id,{time:index+1,count:1}]));
+`);
+const scopedMistakes = mistakesBrowser.run('mistakePage(activeSubjectById.get("math"))');
+assert.match(scopedMistakes,/href="#mistakes\/math">数学 12/);
+assert.match(scopedMistakes,/href="#mistakes\/english">英语 1/);
+assert.match(scopedMistakes,/data-start="mistakes\/math\/recent">先练最近 10 道/);
+assert.equal((scopedMistakes.match(/data-start="one\//g)??[]).length,12);
+mistakesBrowser.run('start("mistakes/math/recent")');
+assert.equal(mistakesBrowser.run('JSON.stringify(state.session.ids)'),mistakesBrowser.run('JSON.stringify(wrongMath.slice(-10).reverse().map(question=>question.id))'));
+assert.equal(mistakesBrowser.run('state.session.back'),'#mistakes/math');
+mistakesBrowser.run('start("mistakes/math"); start("mistakes/unavailable")');
+assert.equal(mistakesBrowser.run('state.session.ids.length'),12);
+mistakesBrowser.run('start("mistakes");');
+assert.equal(mistakesBrowser.run('state.session.ids.length'),13);
+mistakesBrowser.run('start("one/"+wrongEnglish.id,"#mistakes/english")');
+assert.equal(mistakesBrowser.run('state.session.back'),'#mistakes/english');
+mistakesBrowser.run('start("one/"+wrongEnglish.id,"#mistakes")');
+assert.equal(mistakesBrowser.run('state.session.back'),'#mistakes');
+mistakesBrowser.run('delete state.mistakes[wrongEnglish.id];');
+const clearScope = mistakesBrowser.run('mistakePage(activeSubjectById.get("english"))');
+assert.match(clearScope,/英语 0.*这科暂无待复练错题/s);
+assert.doesNotMatch(clearScope,/复练本学科|先练最近/);
+console.log('错题本按学科显示数量，优先组最近 10 道，单题复练可以返回原筛选。');

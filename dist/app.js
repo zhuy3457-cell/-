@@ -38,7 +38,9 @@ const allQuestions = allTopics.flatMap(topic => topic.questions);
 const topicByKey = new Map(allTopics.map(topic => [topic.key, topic]));
 const questionById = new Map(allQuestions.map(question => [question.id, question]));
 const activeSubjectById = new Map(activeSubjects.map(subject=>[subject.id,subject]));
-const isActiveQuestion = id => activeSubjectById.has(questionById.get(id)?.subject);
+const enabledStudyTerms = ['上'];
+const visibleTopic = topic => activeSubjectById.has(topic?.subject.id) && enabledStudyTerms.includes(topic.term);
+const isActiveQuestion = id => visibleTopic(topicByKey.get(questionById.get(id)?.topic));
 const storageKey = 'suxue-study-v1';
 const difficultyLevels = new Map([
   ['basic', ['基础','识记概念、直接代入或做一步运算。']],
@@ -51,7 +53,7 @@ try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) state = {...state, ...saved};
 } catch {}
-if (!['上','下'].includes(state.term)) state.term = '上';
+if (!enabledStudyTerms.includes(state.term)) state.term = enabledStudyTerms[0];
 state.difficulty = cleanLevel(state.difficulty);
 let storageFailed = false;
 let backupNotice = '';
@@ -231,12 +233,18 @@ for (const id of new Set(sevenUpperReview.map(module=>module.subject))) {
 }
 const reviewRouteByTopic = new Map([...reviewCollections].flatMap(([route,collection])=>collection.modules.map(module=>[module.key,route])));
 const reviewRouteByStart = new Map([...reviewCollections].map(([route,collection])=>[collection.start,route]));
-const studyHref = key => reviewRouteByTopic.has(key) ? '#'+reviewRouteByTopic.get(key)+'/'+key : lessonByTopic.has(key) ? '#learn/'+key : '';
+const studyHref = key => visibleTopic(topicByKey.get(key))
+  ? reviewRouteByTopic.has(key) ? '#'+reviewRouteByTopic.get(key)+'/'+key : lessonByTopic.has(key) ? '#learn/'+key : ''
+  : '';
 const normalizeSearch = text => text.normalize('NFKC').toLowerCase()
   .replace(/\b(day|unit)[\s-]*(?=\d)/g,'$1')
   .replace(/(\p{Script=Han})(?=[a-z0-9])/gu,'$1 ').replace(/([a-z0-9])(?=\p{Script=Han})/gu,'$1 ')
-  .replace(/[·、，,]/g,' ').trim();
-const topicSearchIndex = allTopics.filter(topic=>activeSubjectById.has(topic.subject.id)).map(topic=>{
+  .replace(/[·、，,：:]/g,' ').trim();
+const searchSubjectNames = [
+  ...activeSubjects.map(({id,name})=>[name,id]),
+  ['道法','civics'],['政治','civics'],['生物','biology']
+].sort((a,b)=>b[0].length-a[0].length);
+const topicSearchIndex = allTopics.filter(visibleTopic).map(topic=>{
   const collection = reviewCollections.get(reviewRouteByTopic.get(topic.key));
   const module = collection?.byTopic.get(topic.key);
   const name = topic.subject.name;
@@ -246,20 +254,20 @@ const topicSearchIndex = allTopics.filter(topic=>activeSubjectById.has(topic.sub
     topic,
     title:normalizeSearch(topic.title),
     scope:normalizeSearch([name,volume,'七年级'+volume,shortGrade,name+volume,shortGrade+name].join(' ')),
-    detail:normalizeSearch([topic.description,module?.range,collection?.keywords].filter(Boolean).join(' '))
+    detail:normalizeSearch([topic.description,module?.range,collection?.keywords,lessonByTopic.get(topic.key)?.[0]].filter(Boolean).join(' '))
   };
 });
 const questionSearchIndex = topicSearchIndex.flatMap(({topic,title,scope})=>topic.questions.map(question=>({
   question, topic, title:normalizeSearch(question.prompt), scope:title+' '+scope, detail:''
 })));
 searchSubject.innerHTML += activeSubjects.map(({id,name})=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('');
-const courseSearchIndex = [...courseCatalog.values()].flatMap(({lessons})=>lessons.map(({key})=>{
-  const course = courseByKey.get(key);
+const courseSearchIndex = [...courseByKey.values()].filter(course=>enabledStudyTerms.includes(course.term)).map(course=>{
   const {name} = activeSubjectById.get(course.subjectId);
   const volume = course.term+'册';
   return {course, name, title:normalizeSearch(course.title),
-    scope:normalizeSearch([name,volume,'七年级'+volume,'七'+course.term+name,name+volume].join(' ')),detail:''};
-}));
+    scope:normalizeSearch([name,volume,'七年级'+volume,'七'+course.term+name,name+volume].join(' ')),
+    detail:normalizeSearch([course.description,lessonByTopic.get(course.key)?.[0]].filter(Boolean).join(' '))};
+});
 const phraseSearchKey = text => normalizeSearch(text).replace(/[’‘ʼ]/g,"'")
   .replace(/[^\p{L}\p{N}']+/gu,' ').trim();
 const phraseSearchIndex = englishPhraseCollections.flatMap(unit=>unit.questions.map(question=>{
@@ -274,8 +282,8 @@ function lessonLink(key, style = 'btn secondary') {
   const href = studyHref(key);
   return href ? '<a class="'+style+'" href="'+href+'">'+(reviewRouteByTopic.has(key)?'看复习卡':'看讲解')+'</a>' : '';
 }
-const termTabs = () => '<div class="segmented" role="group" aria-label="选择册次">'+['上','下'].map(term => '<button type="button" data-term="'+term+'" aria-pressed="'+(state.term === term)+'">'+term+'册</button>').join('')+'</div>';
-function topicsIn(subject, term = state.term) { return subject.topics.filter(topic => topic.term === term); }
+const termTabs = () => enabledStudyTerms.length<2 ? '' : '<div class="segmented" role="group" aria-label="选择册次">'+enabledStudyTerms.map(term => '<button type="button" data-term="'+term+'" aria-pressed="'+(state.term === term)+'">'+term+'册</button>').join('')+'</div>';
+function topicsIn(subject, term = state.term) { return subject.topics.filter(topic => topic.term === term && enabledStudyTerms.includes(topic.term)); }
 const questionLevel = question => question.level ?? 'basic';
 const difficultyName = level => difficultyLevels.get(level)?.[0] ?? '不限难度';
 const questionsAt = (topic, level) => level === 'all' ? topic.questions : topic.questions.filter(question=>questionLevel(question)===level);
@@ -327,10 +335,11 @@ function mixedOptions(id, term, desired = 10, level = 'all') {
 function mixedPage(subject) {
   const id = subject?.id ?? 'all';
   const {total, options, description} = mixedOptions(id,state.term,10,state.difficulty);
-  return pageHead('自选组卷','选择学科、册次、难度和题量。',bankLink)+
+  return pageHead('自选组卷',termName()+' · 选择学科、难度和题量。',bankLink)+
     '<form class="mix-form" id="mixedForm"><div class="mix-fields">'+
     '<label>学科<select name="subject"><option value="all">核心学科混合</option>'+activeSubjects.map(item=>'<option value="'+item.id+'" '+(item.id===id?'selected':'')+'>'+item.name+'</option>').join('')+'</select></label>'+
-    '<label>册次<select name="term">'+['上','下'].map(term=>'<option value="'+term+'" '+(term===state.term?'selected':'')+'>七年级'+term+'册</option>').join('')+'</select></label>'+
+    (enabledStudyTerms.length<2 ? '<input type="hidden" name="term" value="'+state.term+'">' :
+      '<label>册次<select name="term">'+enabledStudyTerms.map(term=>'<option value="'+term+'" '+(term===state.term?'selected':'')+'>七年级'+term+'册</option>').join('')+'</select></label>')+
     '<label>难度<select name="difficulty">'+difficultyOptions(state.difficulty)+'</select></label>'+
     '<label>题量<select name="count" '+(total?'':'disabled')+'>'+options+'</select></label></div>'+
     '<p id="mixDescription" class="scope" aria-live="polite">'+description+'</p><div class="actions"><a class="crumb mix-guide" href="#difficulty">难度说明</a><button class="btn primary" type="submit" '+(total?'':'disabled')+'>'+icon('pencil')+'开始做题</button></div></form>';
@@ -362,7 +371,7 @@ function home() {
   const continuation = canResume
     ? '<a class="btn secondary" href="#quiz">'+icon('book')+'继续上次练习</a>'
     : mixedLink();
-  return '<section class="hero"><img class="hero-art" src="workbook.webp" alt="" fetchpriority="high"><div class="hero-content"><span class="pill">'+icon('book')+'江苏 · 七年级</span><h1>今天想练哪一科？</h1><p>同步练知识点，做完就看解析。<br>从每天 5 道题开始。</p><div class="hero-actions">'+startButton('daily','每日练习','primary','bolt')+
+  return '<section class="hero"><img class="hero-art" src="workbook.webp" alt="" fetchpriority="high"><div class="hero-content"><span class="pill">'+icon('book')+'江苏 · 七年级</span><h1>今天想练哪一科？</h1><p>每天练 5 道题，优先复练旧错题和尝试新题。<br>提交后即可查看解析。</p><div class="hero-actions">'+startButton('daily','每日练习','primary','bolt')+
     '<a class="btn secondary" href="#course">'+icon('book')+'按课练习</a>'+continuation+
     (canResume ? '<a class="quick-link" href="#mixed">自选组卷</a>' : '')+
     '</div></div></section><div class="metrics" aria-label="今日学习概况">'+metric('今日已练',daily.length+' 题','violet','pencil')+metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</div>'+publicStudyShortcuts()+subjectGrid();
@@ -398,12 +407,12 @@ function coursePage(subject, key) {
       return '<a class="subject-card" href="#course/'+item.id+'"><div class="subject-head"><span class="subject-icon '+item.tone+'">'+
         icon(item.icon)+'</span><h3>'+item.name+'</h3></div><div class="subject-foot"><span>'+summary+'</span><strong>选课</strong></div></a>';
     }).join('');
-    return pageHead('按课练习','选择学科和册次，查看已收录的课次与单元。',bankLink)+
+    return pageHead('按课练习',termName()+' · 按学科查看已收录的课次与单元。',bankLink)+
       '<div class="section-head"><h2 class="group-title">学科目录</h2>'+termTabs()+'</div><div class="subject-grid">'+cards+'</div>';
   }
   if (key) {
     const course = courseByKey.get(key);
-    if (!course || course.subjectId!==subject.id) return empty('找不到这组练习','可以从学科目录重新选课。','book');
+    if (!course || course.subjectId!==subject.id || !enabledStudyTerms.includes(course.term)) return empty('当前未开放这组练习','可以从学科目录重新选课。','book');
     if (state.term!==course.term) {
       state.term = course.term;
       save();
@@ -647,6 +656,7 @@ function advancedPage(selected) {
 }
 function packPage(selectedId) {
   const selected = practicePacks.get(selectedId);
+  if (selected && !enabledStudyTerms.includes(selected.term)) return empty('当前未开放这组练习','可以从学科题库选择七年级上册练习。','book');
   if (selected && selected.term!==state.term) {
     state.term = selected.term;
     save();
@@ -682,15 +692,42 @@ function lessonPage(topic) {
     '</section><div class="actions">'+practice+'</div>'+(refs?'<ul class="reference-list" aria-label="教材参考">'+refs+'</ul>':'')+'</article>';
 }
 const empty = (heading, copy, glyph) => '<div class="empty"><span class="metric-icon">'+icon(glyph)+'</span><h2>'+heading+'</h2><p>'+copy+'</p><a class="btn primary" href="#bank">去学科题库</a></div>';
-function mistakePage() {
-  const ids = mistakeIds().sort((a,b)=>state.mistakes[b].time-state.mistakes[a].time);
-  return pageHead('错题本','答错的题会自动收录，答对后移出错题本。',homeLink)+(ids.length
-    ? '<div class="section-head"><h2>待复练 · '+ids.length+' 题</h2>'+startButton('mistakes','复练全部错题')+'</div><div class="topic-list">'+ids.map(id=>{
-      const q=questionById.get(id);
-      const topic=topicByKey.get(q.topic);
-      return '<article class="row"><div><h3>'+esc(q.prompt)+'</h3><p>'+topic.subject.name+' · '+topic.title+' · 已错 '+state.mistakes[id].count+' 次</p></div>'+startButton('one/'+id,'重做这题','secondary')+'</article>';
-    }).join('')+'</div>'
-    : empty('还没有待复练的错题','开始练习后，可以回到这里复习。','notebook'));
+const recentMistakeLimit = 10;
+const mistakesHref = subjectId => activeSubjectById.has(subjectId) ? '#mistakes/'+subjectId : '#mistakes';
+const orderMistakes = ids => ids.sort((a,b)=>state.mistakes[b].time-state.mistakes[a].time);
+function mistakePage(subject) {
+  const allIds = mistakeIds();
+  const counts = new Map();
+  for (const id of allIds) {
+    const key = questionById.get(id).subject;
+    counts.set(key,(counts.get(key) ?? 0)+1);
+  }
+  const subjectId = subject?.id ?? '';
+  const href = mistakesHref(subjectId);
+  const filters = [['','全部',allIds.length],...activeSubjects
+    .filter(item=>counts.has(item.id) || item.id===subjectId)
+    .map(item=>[item.id,item.name,counts.get(item.id) ?? 0])];
+  const tabs = '<nav class="record-filter" aria-label="按学科筛选错题">'+filters.map(([id,name,count])=>
+    '<a class="btn secondary" '+(id===subjectId?'aria-current="true" ':'')+'href="'+mistakesHref(id)+'">'+esc(name)+' '+count+'</a>'
+  ).join('')+'</nav>';
+  const heading = pageHead('错题本','答错的题会自动收录，答对后移出错题本。',homeLink);
+  const ids = orderMistakes(subjectId ? allIds.filter(id=>questionById.get(id).subject===subjectId) : allIds);
+  if (!ids.length) {
+    return heading+tabs+empty(subject ? '这科暂无待复练错题' : '还没有待复练的错题','开始练习后，可以回到这里复习。','notebook');
+  }
+  const key = subjectId ? 'mistakes/'+subjectId : 'mistakes';
+  const recent = ids.length>recentMistakeLimit
+    ? startButton('mistakes/'+(subjectId || 'all')+'/recent','先练最近 '+recentMistakeLimit+' 道','primary')
+    : '';
+  const actions = recent+startButton(key,subject?'复练本学科':'复练全部错题',recent?'secondary':'primary');
+  const rows = ids.map(id=>{
+    const question = questionById.get(id);
+    const topic = topicByKey.get(question.topic);
+    return '<article class="row"><div><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · 已错 '+state.mistakes[id].count+' 次</p></div>'+
+      startButton('one/'+id,'重做这题','secondary','',href)+'</article>';
+  }).join('');
+  return heading+tabs+'<div class="section-head"><h2>待复练 · '+ids.length+' 题</h2><div class="saved-actions">'+actions+
+    '</div></div><div class="topic-list">'+rows+'</div>';
 }
 function favoriteButton(id) {
   const selected = state.favorites.includes(id);
@@ -903,7 +940,7 @@ function historyScope(subject) {
 function historyList(subject, page) {
   const records = attemptReferences(state.attempts).filter(item=>{
     const question = questionById.get(item.id);
-    return question && (!subject || question.subject===subject);
+    return isActiveQuestion(item.id) && (!subject || question.subject===subject);
   }).sort((a,b)=>a.date.localeCompare(b.date) || (a.time??0)-(b.time??0)).reverse();
   const lastPage = Math.max(1,Math.ceil(records.length/historyPageSize));
   const current = Math.min(lastPage,Math.max(1,Number.isSafeInteger(page) ? page : 1));
@@ -923,7 +960,7 @@ function historyList(subject, page) {
     '<span>'+current+' / '+lastPage+' 页</span>'+
     (current<lastPage?'<a class="btn secondary" href="'+historyLink(subject,current+1)+'">下一页</a>':'')+'</nav>' : '';
   return '<section class="history-list"><div class="section-head"><h2>答题明细</h2><span>'+records.length+' 条</span></div>'+
-    '<nav class="history-filter" aria-label="按学科筛选答题明细">'+tabs+'</nav>'+
+    '<nav class="record-filter" aria-label="按学科筛选答题明细">'+tabs+'</nav>'+
     (rows?'<ul class="topic-list">'+rows+'</ul>'+paging:empty('暂无作答记录','完成一道题后，可以在这里打开题目和解析。','pencil'))+'</section>';
 }
 function recordPage(encodedRef, subject, page) {
@@ -934,6 +971,7 @@ function recordPage(encodedRef, subject, page) {
   const returnTo = historyLink(historyScope(subject),Number.isSafeInteger(page) && page>0 ? page : 1);
   const back = '<a class="crumb" href="'+returnTo+'">返回答题明细</a>';
   if (!question) return back+empty('找不到这条答题记录','如果是在其他设备上作答，请先同步学习记录。','book');
+  if (!enabledStudyTerms.includes(topicByKey.get(question.topic).term)) return back+empty('这条记录所属册次暂未开放','作答记录仍可随学习备份导出。','book');
   const topic = topicByKey.get(question.topic);
   const options = question.options ? '<ol class="record-options" type="A">'+question.options.map(option=>'<li>'+esc(option)+'</li>').join('')+'</ol>' : '';
   const actions = isActiveQuestion(question.id) ?
@@ -956,28 +994,77 @@ function statsPage(subject, page) {
       const tried = attempts.filter(a=>questionById.get(a.id)?.subject===subject.id);
       const success = tried.filter(a=>a.ok);
       const distinct = new Set(success.map(a=>a.id)).size;
-      const total = subject.topics.reduce((n,t)=>n+t.questions.length,0);
+      const total = topicsIn(subject).reduce((n,t)=>n+t.questions.length,0);
       return '<div class="row"><div class="subject-head"><span class="subject-icon '+subject.tone+'">'+icon(subject.icon)+'</span><div><h3>'+subject.name+'</h3><p>已答对 '+distinct+' / '+total+' 道不同的题</p></div></div><div class="saved-actions">'+percent(success.length,tried.length)+
         (tried.length?'<a class="btn secondary" href="'+historyLink(subject.id)+'">查看记录</a>':'')+'</div></div>';
     }).join('')+'</div>';
 }
-function dailyQuestions() {
-  const day = Number(dateKey().replaceAll('-',''));
-  return Array.from({length:5},(_,i)=>{
-    const subject = activeSubjects[(day+i)%activeSubjects.length];
-    const topics = topicsIn(subject);
-    const topic = topics[(day+i*3)%topics.length];
-    return topic.questions[Math.floor(day*(i+3)/7)%topic.questions.length].id;
+function dailyQuestions(term = state.term, date = dateKey()) {
+  const seed = Number(date.replaceAll('-',''));
+  const latest = new Map();
+  for (const attempt of state.attempts) {
+    if (attempt.date >= date) continue;
+    const previous = latest.get(attempt.id);
+    if (!previous || attempt.date > previous.date ||
+        (attempt.date === previous.date && (attempt.time ?? 0) >= (previous.time ?? 0))) {
+      latest.set(attempt.id,attempt);
+    }
+  }
+  const rotate = (items, offset) => {
+    const start = items.length ? offset % items.length : 0;
+    return [...items.slice(start), ...items.slice(0,start)];
+  };
+  const subjects = rotate(activeSubjects,seed).map((subject,index)=>{
+    const ids = topicsIn(subject,term).flatMap(topic=>topic.questions.map(question=>question.id));
+    const queue = {wrong:[],fresh:[],correct:[]};
+    for (const id of rotate(ids,Math.floor(seed*(index+3)/7))) {
+      const attempt = latest.get(id);
+      queue[attempt ? (attempt.ok ? 'correct' : 'wrong') : 'fresh'].push(id);
+    }
+    return queue;
   });
+  const selected = new Set();
+  const usedSubjects = new Set();
+  for (const subject of subjects) {
+    if (selected.size === 2) break;
+    if (!subject.wrong.length) continue;
+    selected.add(subject.wrong[0]);
+    usedSubjects.add(subject);
+  }
+  for (const subject of subjects) {
+    if (selected.size === 5) break;
+    if (usedSubjects.has(subject)) continue;
+    const id = subject.fresh[0] ?? subject.correct[0] ?? subject.wrong[0];
+    if (id) selected.add(id);
+  }
+  for (const kind of ['fresh','correct','wrong']) {
+    for (const subject of subjects) {
+      for (const id of subject[kind]) {
+        if (selected.size === 5) return [...selected];
+        selected.add(id);
+      }
+    }
+  }
+  return [...selected];
 }
 function start(key, backTarget) {
   let ids, label, back, worksheet;
   const [kind, id, term, count, difficulty] = key.split('/');
-  if (state.session?.key===key && isActiveSession(state.session) && !endOfSession(state.session)) {
+  const singleMistakeBack = kind==='one' && backTarget===mistakesHref(questionById.get(id)?.subject) ? backTarget : '#mistakes';
+  const current = state.session;
+  const dailyDate = kind==='daily' ? dateKey() : null;
+  const currentDailyTerm = current?.dailyTerm ?? topicByKey.get(questionById.get(current?.ids[0])?.topic)?.term;
+  const sameDaily = !dailyDate || (currentDailyTerm===state.term && (current.dailyDate ?? dailyDate)===dailyDate);
+  if (current?.key===key && sameDaily && isActiveSession(current) && !endOfSession(current)) {
+    if (kind==='one' && current.back!==singleMistakeBack) {
+      current.back = singleMistakeBack;
+      save();
+    }
     location.hash = 'quiz';
     return;
   }
   if (kind === 'mixed') {
+    if (!enabledStudyTerms.includes(term)) return;
     if (id!=='all' && !activeSubjectById.has(id)) return;
     const level = cleanLevel(difficulty);
     ids = mixedQuestions(id,term,Number(count),level);
@@ -985,16 +1072,16 @@ function start(key, backTarget) {
     label = name+' · '+term+'册组卷'+(level==='all'?'':' · '+difficultyName(level)); back = '#mixed'+(id==='all'?'':'/'+id);
   } else if (kind === 'pack') {
     const pack = practicePacks.get(id);
-    if (!pack) return;
+    if (!pack || !enabledStudyTerms.includes(pack.term)) return;
     state.term = pack.term;
     ids = pack.ids; label = pack.title; back = pack.stages ? '#packs/'+id : '#packs';
   } else if (kind === 'advanced') {
     const set = advancedSets.get(id+'/'+term);
-    if (!set) return;
+    if (!set || !enabledStudyTerms.includes(term)) return;
     ids = set.ids; label = set.name+' · '+term+'册综合提升'; back = '#advanced/'+id;
   } else if (kind === 'course') {
     const course = courseByKey.get(id);
-    if (!course) return;
+    if (!course || !enabledStudyTerms.includes(course.term)) return;
     if (term === 'remaining') {
       const done = correctQuestionIds();
       ids = course.ids.filter(questionId=>!done.has(questionId));
@@ -1050,10 +1137,10 @@ function start(key, backTarget) {
     back = session.back;
     worksheet = worksheetModule(session)?.key;
   } else if (kind === 'daily') {
-    ids = dailyQuestions(); label = '每日练习'; back = '#home';
+    ids = dailyQuestions(state.term,dailyDate); label = '每日练习 · '+termName(); back = '#home';
   } else if (kind === 'topic') {
     const topic = topicByKey.get(id);
-    if (!activeSubjectById.has(topic?.subject.id)) return;
+    if (!visibleTopic(topic)) return;
     const level = cleanLevel(term);
     const unit = reviewCollections.get(reviewRouteByTopic.get(id))?.byTopic.get(id);
     ids = level==='all' && unit?.practiceIds ? unit.practiceIds : questionsAt(topic,level).map(q=>q.id);
@@ -1068,12 +1155,20 @@ function start(key, backTarget) {
     if (!activeSubjectById.has(topic?.subject.id)) return;
     ids = mistakeIds().filter(qid=>questionById.get(qid).topic===id);
     label = topic.title+' · 错题复练'; back = '#stats';
-  } else {
-    ids = kind === 'one' ? [id] : mistakeIds();
-    label = '错题复练'; back = '#mistakes';
-  }
+  } else if (kind === 'mistakes') {
+    const subject = activeSubjectById.get(id);
+    if (id && id!=='all' && !subject) return;
+    ids = orderMistakes(mistakeIds().filter(questionId=>!subject || questionById.get(questionId).subject===id));
+    if (term==='recent') ids = ids.slice(0,recentMistakeLimit);
+    label = (subject ? subject.name+' · ' : '')+'错题复练';
+    back = mistakesHref(id);
+  } else if (kind === 'one') {
+    ids = [id];
+    label = '错题复练'; back = singleMistakeBack;
+  } else return;
   if (!ids.length || !ids.every(isActiveQuestion)) return;
-  state.session = {key, ids, label, back, index:0, answers:[], selected:'', ...(worksheet ? {worksheet} : {})};
+  state.session = {key, ids, label, back, index:0, answers:[], selected:'',
+    ...(worksheet ? {worksheet} : {}), ...(dailyDate ? {dailyDate,dailyTerm:state.term} : {})};
   save();
   if (location.hash === '#quiz') render(true);
   else location.hash = 'quiz';
@@ -1315,9 +1410,9 @@ function quizPage() {
     const right = s.answers.filter(a=>a.ok).length;
     const wrong = missedSessionIds(s).length;
     const retry = s.key.startsWith('mixed/') ? startButton(s.key,'再出一组','secondary')
-      : (/^(mistakes$|session-mistakes$|topic-mistakes\/|review-remaining\/|course\/[^/]+\/remaining$)/.test(s.key) ? '' : startButton(s.key,'再练一遍','secondary','',s.back));
+      : (/^(mistakes(?:\/|$)|session-mistakes$|topic-mistakes\/|review-remaining\/|course\/[^/]+\/remaining$)/.test(s.key) ? '' : startButton(s.key,'再练一遍','secondary','',s.back));
     const nextAction = wrong
-      ? '<a class="btn secondary" href="#mistakes">查看错题本</a>'+startButton('session-mistakes','重练本组 '+wrong+' 道错题','primary','notebook')
+      ? '<a class="btn secondary" href="'+(s.back.split('/')[0]==='#mistakes' ? s.back : '#mistakes')+'">查看错题本</a>'+startButton('session-mistakes','重练本组 '+wrong+' 道错题','primary','notebook')
       : '<a class="btn primary" href="'+s.back+'">返回'+backLabel+'</a>';
     const view = wrong && s.resultView==='mistakes' ? 'mistakes' : 'all';
     const filter = wrong ? '<div class="segmented" role="group" aria-label="答题回顾筛选">'+
@@ -1381,14 +1476,14 @@ function render(moveFocus = false) {
   else if (page==='subject' && subject) app.innerHTML = subjectPage(subject);
   else if (page==='learn') {
     const item = topicByKey.get(subjectId);
-    const topic = activeSubjectById.has(item?.subject.id) ? item : null;
+    const topic = visibleTopic(item) ? item : null;
     if (topic && state.term !== topic.term) {
       state.term = topic.term;
       save();
     }
     app.innerHTML = topic ? lessonPage(topic) : empty('找不到这个知识点','可以重新搜索或按学科浏览。','book');
   }
-  else if (page==='mistakes') app.innerHTML = mistakePage();
+  else if (page==='mistakes') app.innerHTML = mistakePage(subject);
   else if (page==='favorites') app.innerHTML = favoritePage();
   else if (page==='stats') app.innerHTML = statsPage(historyScope(subjectId),Number(courseKey));
   else if (page==='record') app.innerHTML = recordPage(subjectId,courseKey,Number(recordPageNumber));
@@ -1406,6 +1501,7 @@ app.addEventListener('click',event => {
   if (button.dataset.animation) {
     controlAnswerAnimation(button);
   } else if (button.dataset.term) {
+    if (!enabledStudyTerms.includes(button.dataset.term)) return;
     state.term = button.dataset.term;
     save(); render();
     app.querySelector('[data-term="'+state.term+'"]')?.focus({preventScroll:true});
@@ -1559,7 +1655,7 @@ app.addEventListener('submit',event=>{
   if (event.target.id==='mixedForm') {
     event.preventDefault();
     const {subject,term,count,difficulty} = event.target.elements;
-    if (!count.value) return;
+    if (!count.value || !enabledStudyTerms.includes(term.value)) return;
     state.term = term.value;
     state.difficulty = cleanLevel(difficulty.value);
     start('mixed/'+subject.value+'/'+term.value+'/'+count.value+(state.difficulty==='all'?'':'/'+state.difficulty));
@@ -1580,7 +1676,38 @@ function searchScore(entry, terms) {
     else if (matches(entry.detail)) score += 1;
     else return 0;
   }
-  return score;
+  return score + (entry.title===terms.join(' ') ? 8 : 0);
+}
+function searchRequest(value, selectedSubject) {
+  let query = normalizeSearch(value);
+  let term;
+  const readTerm = () => {
+    const match = /^(?:(?:七年级|初一)\s*([上下])(?:册|学期)?|七\s*([上下])(?:册)?|([上下])(?:册|学期))/.exec(query);
+    if (!match) return;
+    term = match[1] ?? match[2] ?? match[3];
+    query = query.slice(match[0].length).trimStart();
+  };
+  readTerm();
+  const named = searchSubjectNames.find(([name])=>query.startsWith(name));
+  let subject = selectedSubject;
+  if (named) {
+    const [name,id] = named;
+    const remainder = query.slice(name.length);
+    const isTitle = !term && !remainder.startsWith(' ') &&
+      topicSearchIndex.some(entry=>entry.title===query);
+    if (!isTitle) {
+      if (selectedSubject && selectedSubject!==id) return {error:'搜索词中的学科与筛选不同，请调整学科筛选。'};
+      subject = id;
+      query = remainder.trimStart();
+      if (!term) readTerm();
+    }
+  }
+  if (term && !enabledStudyTerms.includes(term)) return {error:'当前只开放七年级上册，请搜索七上内容。'};
+  if (!subject || subject==='english') {
+    query = query.replace(/第\s*([一二三四五六七八1-8])\s*单元/g,(_,number)=>
+      ' unit'+(Number(number) || ('一二三四五六七八'.indexOf(number)+1))+' ');
+  }
+  return {subject,term,query:query.trim()};
 }
 const phraseScopeWords = new Set(['英语','七上','七上英语','英语上册','重点词组','英语重点词组','词组','短语','短语默写','词组默写']);
 function findPhrases(query) {
@@ -1605,13 +1732,23 @@ function findPhrases(query) {
   }).sort((left,right)=>right.score-left.score).slice(0,8);
 }
 function search() {
-  const query = normalizeSearch(searchInput.value);
+  const {query,subject,term,error} = searchRequest(searchInput.value,searchSubject.value);
+  if (error) {
+    results.innerHTML = '';
+    searchStatus.textContent = error;
+    return;
+  }
   const terms = query ? [...new Set(query.split(/\s+/))] : [];
-  const subject = searchSubject.value;
-  const inSubject = id => !subject || id===subject;
-  const found = terms.length ? topicSearchIndex
-    .filter(({topic})=>inSubject(topic.subject.id))
-    .map(entry=>({topic:entry.topic, score:searchScore(entry,terms)}))
+  const inScope = (id,volume) => (!subject || id===subject) && (!term || volume===term);
+  const courseMatches = terms.length || subject ? courseSearchIndex
+    .filter(({course})=>inScope(course.subjectId,course.term))
+    .map(entry=>({...entry,score:terms.length ? searchScore(entry,terms) : 1}))
+    .filter(entry=>entry.score>0)
+    .sort((a,b)=>b.score-a.score).slice(0,5) : [];
+  const listedCourses = new Set(courseMatches.map(({course})=>course.key));
+  const found = terms.length || subject ? topicSearchIndex
+    .filter(({topic})=>inScope(topic.subject.id,topic.term) && !listedCourses.has(topic.key))
+    .map(entry=>({topic:entry.topic, score:terms.length ? searchScore(entry,terms) : 1}))
     .filter(result=>result.score>0).sort((a,b)=>b.score-a.score).slice(0,14).map(result=>result.topic) : [];
   const topics = found.map(t=>{
     const hasLesson = !!studyHref(t.key);
@@ -1619,7 +1756,7 @@ function search() {
     const practice = hasLesson ? '<button class="btn secondary" type="button" data-key="'+t.key+'" data-search-action="practice" aria-label="练习'+esc(t.title)+'">做练习</button>' : '';
     return '<div class="search-entry">'+result+practice+'</div>';
   }).join('');
-  const matches = terms.length && inSubject('english') ? findPhrases(query) : [];
+  const matches = terms.length && inScope('english','上') ? findPhrases(query) : [];
   const phrases = matches.map(({entry:{question,unit}})=>{
     const source = unit===unitFourPhraseHandout ? '学案原编号' : '重点词组表';
     const action = '<button class="search-result option" type="button" data-phrase-id="'+question.id+'"><strong>'+esc(question.prompt)+'</strong>'+
@@ -1627,15 +1764,16 @@ function search() {
     const lesson = '<button class="btn secondary" type="button" data-key="'+unit.key+'" data-search-action="learn" aria-label="查看 '+esc(unit.title)+'">看本单元</button>';
     return '<div class="search-entry">'+action+lesson+'</div>';
   }).join('');
-  const courseMatches = terms.length ? courseSearchIndex.filter(({course})=>inSubject(course.subjectId)).map(entry=>({...entry,score:searchScore(entry,terms)}))
-    .filter(entry=>entry.score>=8 && terms.some(term=>entry.title.includes(term)))
-    .sort((a,b)=>b.score-a.score).slice(0,5) : [];
-  const courses = courseMatches.map(({course,name})=>
-    '<div class="search-entry"><button class="search-result option" type="button" data-search-course="'+course.key+'"><strong>'+
-    esc(course.title)+'</strong><small>'+name+' · '+course.term+'册 · '+course.ids.length+' 题</small></button></div>').join('');
+  const courses = courseMatches.map(({course,name})=>{
+    const lesson = studyHref(course.key)
+      ? '<button class="btn secondary" type="button" data-key="'+esc(course.key)+'" data-search-action="learn" aria-label="讲解：'+esc(course.title)+'">看讲解</button>'
+      : '';
+    return '<div class="search-entry"><button class="search-result option" type="button" data-search-course="'+esc(course.key)+'"><strong>'+
+      esc(course.title)+'</strong><small>'+esc(name)+' · '+course.term+'册 · '+course.ids.length+' 题</small></button>'+lesson+'</div>';
+  }).join('');
   const phraseIds = new Set(matches.map(({entry})=>entry.question.id));
   const questionMatches = terms.length && query.length>1 ? questionSearchIndex.flatMap(entry=>{
-    if (!inSubject(entry.topic.subject.id) || phraseIds.has(entry.question.id)) return [];
+    if (!inScope(entry.topic.subject.id,entry.topic.term) || phraseIds.has(entry.question.id)) return [];
     if (!terms.some(term=>term.length>1 && entry.title.includes(term))) return [];
     const score = searchScore(entry,terms);
     return score ? [{entry,score}] : [];
@@ -1651,7 +1789,7 @@ function search() {
     courseGroup+topicGroup+questionGroup+phraseGroup;
   const shown = found.length+matches.length+courseMatches.length+questionMatches.length;
   searchStatus.textContent = shown ? '显示 '+shown+' 条匹配结果' : query ? '没有匹配结果，试试较短的关键词。' :
-    '试试「学而不思」「地球自转」或「Unit 3 第 44 条」。';
+    '试试「七上地理气温年较差」「生物 蒸腾」或「英语第三单元第44条」。';
   results.scrollTop = 0;
 }
 function openSearch() {
@@ -1698,7 +1836,7 @@ dialog.addEventListener('click',event=>{
   }
   const key = button.dataset.key;
   if (button.dataset.searchAction === 'learn') location.hash = studyHref(key);
-  else {
+  else if (visibleTopic(topicByKey.get(key))) {
     state.term = topicByKey.get(key).term;
     start('topic/'+key,studyHref(key));
   }
