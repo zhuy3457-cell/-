@@ -239,7 +239,11 @@ const studyHref = key => visibleTopic(topicByKey.get(key))
 const normalizeSearch = text => text.normalize('NFKC').toLowerCase()
   .replace(/\b(day|unit)[\s-]*(?=\d)/g,'$1')
   .replace(/(\p{Script=Han})(?=[a-z0-9])/gu,'$1 ').replace(/([a-z0-9])(?=\p{Script=Han})/gu,'$1 ')
-  .replace(/[·、，,]/g,' ').trim();
+  .replace(/[·、，,：:]/g,' ').trim();
+const searchSubjectNames = [
+  ...activeSubjects.map(({id,name})=>[name,id]),
+  ['道法','civics'],['政治','civics'],['生物','biology']
+].sort((a,b)=>b[0].length-a[0].length);
 const topicSearchIndex = allTopics.filter(visibleTopic).map(topic=>{
   const collection = reviewCollections.get(reviewRouteByTopic.get(topic.key));
   const module = collection?.byTopic.get(topic.key);
@@ -250,7 +254,7 @@ const topicSearchIndex = allTopics.filter(visibleTopic).map(topic=>{
     topic,
     title:normalizeSearch(topic.title),
     scope:normalizeSearch([name,volume,'七年级'+volume,shortGrade,name+volume,shortGrade+name].join(' ')),
-    detail:normalizeSearch([topic.description,module?.range,collection?.keywords].filter(Boolean).join(' '))
+    detail:normalizeSearch([topic.description,module?.range,collection?.keywords,lessonByTopic.get(topic.key)?.[0]].filter(Boolean).join(' '))
   };
 });
 const questionSearchIndex = topicSearchIndex.flatMap(({topic,title,scope})=>topic.questions.map(question=>({
@@ -261,7 +265,8 @@ const courseSearchIndex = [...courseByKey.values()].filter(course=>enabledStudyT
   const {name} = activeSubjectById.get(course.subjectId);
   const volume = course.term+'册';
   return {course, name, title:normalizeSearch(course.title),
-    scope:normalizeSearch([name,volume,'七年级'+volume,'七'+course.term+name,name+volume].join(' ')),detail:''};
+    scope:normalizeSearch([name,volume,'七年级'+volume,'七'+course.term+name,name+volume].join(' ')),
+    detail:normalizeSearch([course.description,lessonByTopic.get(course.key)?.[0]].filter(Boolean).join(' '))};
 });
 const phraseSearchKey = text => normalizeSearch(text).replace(/[’‘ʼ]/g,"'")
   .replace(/[^\p{L}\p{N}']+/gu,' ').trim();
@@ -1632,7 +1637,38 @@ function searchScore(entry, terms) {
     else if (matches(entry.detail)) score += 1;
     else return 0;
   }
-  return score;
+  return score + (entry.title===terms.join(' ') ? 8 : 0);
+}
+function searchRequest(value, selectedSubject) {
+  let query = normalizeSearch(value);
+  let term;
+  const readTerm = () => {
+    const match = /^(?:(?:七年级|初一)\s*([上下])(?:册|学期)?|七\s*([上下])(?:册)?|([上下])(?:册|学期))/.exec(query);
+    if (!match) return;
+    term = match[1] ?? match[2] ?? match[3];
+    query = query.slice(match[0].length).trimStart();
+  };
+  readTerm();
+  const named = searchSubjectNames.find(([name])=>query.startsWith(name));
+  let subject = selectedSubject;
+  if (named) {
+    const [name,id] = named;
+    const remainder = query.slice(name.length);
+    const isTitle = !term && !remainder.startsWith(' ') &&
+      topicSearchIndex.some(entry=>entry.title===query);
+    if (!isTitle) {
+      if (selectedSubject && selectedSubject!==id) return {error:'搜索词中的学科与筛选不同，请调整学科筛选。'};
+      subject = id;
+      query = remainder.trimStart();
+      if (!term) readTerm();
+    }
+  }
+  if (term && !enabledStudyTerms.includes(term)) return {error:'当前只开放七年级上册，请搜索七上内容。'};
+  if (!subject || subject==='english') {
+    query = query.replace(/第\s*([一二三四五六七八1-8])\s*单元/g,(_,number)=>
+      ' unit'+(Number(number) || ('一二三四五六七八'.indexOf(number)+1))+' ');
+  }
+  return {subject,term,query:query.trim()};
 }
 const phraseScopeWords = new Set(['英语','七上','七上英语','英语上册','重点词组','英语重点词组','词组','短语','短语默写','词组默写']);
 function findPhrases(query) {
@@ -1657,13 +1693,23 @@ function findPhrases(query) {
   }).sort((left,right)=>right.score-left.score).slice(0,8);
 }
 function search() {
-  const query = normalizeSearch(searchInput.value);
+  const {query,subject,term,error} = searchRequest(searchInput.value,searchSubject.value);
+  if (error) {
+    results.innerHTML = '';
+    searchStatus.textContent = error;
+    return;
+  }
   const terms = query ? [...new Set(query.split(/\s+/))] : [];
-  const subject = searchSubject.value;
-  const inSubject = id => !subject || id===subject;
-  const found = terms.length ? topicSearchIndex
-    .filter(({topic})=>inSubject(topic.subject.id))
-    .map(entry=>({topic:entry.topic, score:searchScore(entry,terms)}))
+  const inScope = (id,volume) => (!subject || id===subject) && (!term || volume===term);
+  const courseMatches = terms.length || subject ? courseSearchIndex
+    .filter(({course})=>inScope(course.subjectId,course.term))
+    .map(entry=>({...entry,score:terms.length ? searchScore(entry,terms) : 1}))
+    .filter(entry=>entry.score>0)
+    .sort((a,b)=>b.score-a.score).slice(0,5) : [];
+  const listedCourses = new Set(courseMatches.map(({course})=>course.key));
+  const found = terms.length || subject ? topicSearchIndex
+    .filter(({topic})=>inScope(topic.subject.id,topic.term) && !listedCourses.has(topic.key))
+    .map(entry=>({topic:entry.topic, score:terms.length ? searchScore(entry,terms) : 1}))
     .filter(result=>result.score>0).sort((a,b)=>b.score-a.score).slice(0,14).map(result=>result.topic) : [];
   const topics = found.map(t=>{
     const hasLesson = !!studyHref(t.key);
@@ -1671,7 +1717,7 @@ function search() {
     const practice = hasLesson ? '<button class="btn secondary" type="button" data-key="'+t.key+'" data-search-action="practice" aria-label="练习'+esc(t.title)+'">做练习</button>' : '';
     return '<div class="search-entry">'+result+practice+'</div>';
   }).join('');
-  const matches = terms.length && inSubject('english') ? findPhrases(query) : [];
+  const matches = terms.length && inScope('english','上') ? findPhrases(query) : [];
   const phrases = matches.map(({entry:{question,unit}})=>{
     const source = unit===unitFourPhraseHandout ? '学案原编号' : '重点词组表';
     const action = '<button class="search-result option" type="button" data-phrase-id="'+question.id+'"><strong>'+esc(question.prompt)+'</strong>'+
@@ -1679,15 +1725,16 @@ function search() {
     const lesson = '<button class="btn secondary" type="button" data-key="'+unit.key+'" data-search-action="learn" aria-label="查看 '+esc(unit.title)+'">看本单元</button>';
     return '<div class="search-entry">'+action+lesson+'</div>';
   }).join('');
-  const courseMatches = terms.length ? courseSearchIndex.filter(({course})=>inSubject(course.subjectId)).map(entry=>({...entry,score:searchScore(entry,terms)}))
-    .filter(entry=>entry.score>=8 && terms.some(term=>entry.title.includes(term)))
-    .sort((a,b)=>b.score-a.score).slice(0,5) : [];
-  const courses = courseMatches.map(({course,name})=>
-    '<div class="search-entry"><button class="search-result option" type="button" data-search-course="'+course.key+'"><strong>'+
-    esc(course.title)+'</strong><small>'+name+' · '+course.term+'册 · '+course.ids.length+' 题</small></button></div>').join('');
+  const courses = courseMatches.map(({course,name})=>{
+    const lesson = studyHref(course.key)
+      ? '<button class="btn secondary" type="button" data-key="'+esc(course.key)+'" data-search-action="learn" aria-label="讲解：'+esc(course.title)+'">看讲解</button>'
+      : '';
+    return '<div class="search-entry"><button class="search-result option" type="button" data-search-course="'+esc(course.key)+'"><strong>'+
+      esc(course.title)+'</strong><small>'+esc(name)+' · '+course.term+'册 · '+course.ids.length+' 题</small></button>'+lesson+'</div>';
+  }).join('');
   const phraseIds = new Set(matches.map(({entry})=>entry.question.id));
   const questionMatches = terms.length && query.length>1 ? questionSearchIndex.flatMap(entry=>{
-    if (!inSubject(entry.topic.subject.id) || phraseIds.has(entry.question.id)) return [];
+    if (!inScope(entry.topic.subject.id,entry.topic.term) || phraseIds.has(entry.question.id)) return [];
     if (!terms.some(term=>term.length>1 && entry.title.includes(term))) return [];
     const score = searchScore(entry,terms);
     return score ? [{entry,score}] : [];
@@ -1703,7 +1750,7 @@ function search() {
     courseGroup+topicGroup+questionGroup+phraseGroup;
   const shown = found.length+matches.length+courseMatches.length+questionMatches.length;
   searchStatus.textContent = shown ? '显示 '+shown+' 条匹配结果' : query ? '没有匹配结果，试试较短的关键词。' :
-    '试试「学而不思」「地球自转」或「Unit 3 第 44 条」。';
+    '试试「七上地理气温年较差」「生物 蒸腾」或「英语第三单元第44条」。';
   results.scrollTop = 0;
 }
 function openSearch() {

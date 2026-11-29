@@ -18,8 +18,10 @@ function browser(fetch) {
   const handlers = new Map();
   const node = {innerHTML:'',addEventListener(){}};
   const app = {innerHTML:'',querySelector:()=>null,addEventListener:(type,handler)=>handlers.set(type,handler)};
+  const searchNodes = new Map(['#searchInput','#searchSubject','#searchStatus','#searchResults']
+    .map(id=>[id,{innerHTML:'',value:'',addEventListener(){}}]));
   const context = vm.createContext({
-    document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:node,getElementById:()=>null},
+    document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:searchNodes.get(selector)??node,getElementById:()=>null},
     window:{addEventListener(){}},location:{hash:'#home',protocol:fetch?'https:':'file:'},
     crypto:webcrypto,fetch,
     localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)}
@@ -278,3 +280,29 @@ assert.equal(upperOnly.run('state.session'),null);
 assert.match(upperOnly.run('JSON.stringify(backupPayload())'),/hidden-old/);
 assert.equal(upperOnly.run('backupPayload().favorites[0]'), 'civics-online-protection-1');
 console.log('七下在课程、搜索、组卷、错题、收藏和历史明细中隐藏，已有作答和收藏仍随备份保留。');
+
+const searchBrowser = browser();
+function searchFor(query, subject = '') {
+  searchBrowser.context.requestedQuery = query;
+  searchBrowser.context.requestedSubject = subject;
+  return searchBrowser.run(`
+    searchInput.value = requestedQuery;
+    searchSubject.value = requestedSubject;
+    search();
+    ({markup:results.innerHTML,status:searchStatus.textContent});
+  `);
+}
+const temperature = searchFor('七上地理气温年较差');
+assert.match(temperature.markup,/data-search-course="geo-temperature-year-range".*data-key="geo-temperature-year-range" data-search-action="learn"/s);
+assert.equal((temperature.markup.match(/data-key="geo-temperature-year-range"/g)??[]).length,1);
+assert.match(searchFor('生物 蒸腾作用').markup,/data-search-course="bio-leaf-transpiration"/);
+assert.match(searchFor('政治：珍爱生命').markup,/data-search-course="civics-life-responsibility"/);
+assert.match(searchFor('生物与细胞').markup,/生物与细胞/);
+assert.match(searchFor('英语第三单元第44条').markup,/data-phrase-id=/);
+assert.equal(searchFor('地理七下季风').markup,'');
+assert.match(searchFor('地理七下季风').status,/只开放七年级上册/);
+assert.match(searchFor('七上地理气温年较差','history').status,/与筛选不同/);
+assert.match(searchFor('历史').markup,/data-search-course=/);
+searchBrowser.run('start("course/geo-temperature-year-range/geo-temperature-year-range")');
+assert.equal(searchBrowser.run('state.session.ids.length'),3);
+console.log('已核对七上搜索的学科简称、连写、课文词组编号、讲解入口以及搜索后组题。');
