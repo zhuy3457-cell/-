@@ -431,3 +431,18 @@ assert.match(biologyPapers.run(`readingMaterial(questionById.get('bio-practice-o
 assert.match(biologyPapers.run(`readingMaterial(questionById.get('bio-midterm-mock-paper-q14'),true)`),/浮游动物.*蟹、虾/s);
 assert.equal(biologyPapers.run(`questionById.get('bio-practice-one-paper-q45').correct`),'AC');
 console.log('两套生物卷均按照片原页与题号分组，缺页未混入题组，双选及材料表已验证。');
+
+const classroomPractice = browser();
+for (const [key,count] of [
+  ['english-classroom-pages-3-4',28],['math-observe-abstract-5-1',5],['bio-chapters-1-3-recall',5]
+]) {
+  classroomPractice.context.classroomKey = key;
+  assert.equal(classroomPractice.run('courseByKey.get(classroomKey).ids.length'),count);
+}
+classroomPractice.run('start("course/english-classroom-pages-3-4/english-classroom-pages-3-4-cloze")');
+assert.equal(classroomPractice.run('state.session.ids.length'),10);
+assert.match(classroomPractice.run(`readingMaterial(questionById.get('english-classroom-pages-3-4-q38'),true)`),/\(38\).*\(well\)/);
+assert.equal(classroomPractice.run(`questionById.get('english-classroom-pages-3-4-q38').steps[0].aliases.includes('well')`),true);
+assert.equal(classroomPractice.run(`questionById.get('english-classroom-pages-3-4-q55').correct`),'Toad likes cars very much after seeing one.');
+assert.match(classroomPractice.run(`readingMaterial(questionById.get('english-classroom-pages-3-4-q55'),true)`),/try to fix the caravan but fail/);
+console.log('英语第 29–56 题及对应语段、数学 5.1 与生物提纲填空的课程入口已验证。');
