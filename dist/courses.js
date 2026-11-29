@@ -202,8 +202,9 @@ const courseCatalog = (() => {
     const lessons = [...(namedCourses[subject.id]?.[term] ?? []),
       ...(term==='上' && extraPractice ? [topicCourse(extraPractice)] : []),
       ...(term==='上' ? reviewLessons.filter(item=>item.subject===subject.id).map(item=>item.course) : [])];
+    const textbookKeys = new Set(lessons.filter(course=>course.textbook).map(course=>course.key));
     const topics = subject.topics.filter(topic => topic.term === term && lessonByTopic.has(topic.key) &&
-      !groupedTopicKeys.has(topic.key)).map(topic => topicCourse(topic.key, '知识点练习'));
+      !groupedTopicKeys.has(topic.key) && !textbookKeys.has(topic.key)).map(topic => topicCourse(topic.key, '知识点练习'));
     return [subject.id + '/' + term, {lessons, topics}];
   })));
 })();

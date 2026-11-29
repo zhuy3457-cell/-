@@ -442,13 +442,16 @@ function courseDetail(course,subject) {
   const canResume = current?.back===course.href && !endOfSession(current);
   const unit = course.key.startsWith('unit-');
   const nextGroup = course.groups.find(group=>group.ids.some(id=>!done.has(id))) ?? course.groups[0];
+  const printedLesson = course.textbook && lessonByTopic.get(course.key);
   const links = course.studyKeys.map(key=>{
+    if (printedLesson && key===course.key) return '';
     const href = studyHref(key);
     if (!href) return '';
     const topic = topicByKey.get(key);
-    return '<a class="btn secondary" href="'+href+'">'+esc(topic.title)+'</a>';
+    return '<a class="btn secondary" href="'+href+'">'+(course.textbook && key===course.key ? '查看本课讲解' : esc(topic.title))+'</a>';
   }).join('');
   const refs = referenceItems(course.sources);
+  const studyLinks = links ? '<section class="course-list"><h2 class="group-title">复习资料</h2><div class="actions course-actions">'+links+'</div></section>' : '';
   const groups = course.groups.map(group=>
     '<div class="row topic-row"><div><h3>'+esc(group.title)+'</h3><p>'+courseProgress(group.ids,done)+'</p></div>'+
     startButton('course/'+course.key+'/'+group.key,'做这组','secondary')+'</div>').join('');
@@ -459,9 +462,11 @@ function courseDetail(course,subject) {
     (course.shortAnswers?.some(task=>task.draftKey) ? '<button type="button" class="btn secondary" data-short-answer-jump>写材料简答</button>' : '');
   return pageHead(esc(course.title),subject.name+' · 七年级'+course.term+'册'+
     (course.textbook ? ' · 教材第 '+course.textbook.page+' 页' : '')+' · '+courseProgress(course.ids,done),back)+
-    '<p class="course-description">'+esc(course.description)+'</p><div class="actions course-actions">'+actions+'</div>'+
+    '<p class="course-description">'+esc(course.description)+'</p>'+
+    (printedLesson ? lessonContent(printedLesson) : '')+(course.textbook ? studyLinks : '')+
+    '<div class="actions course-actions">'+actions+'</div>'+
     '<section class="course-list"><h2 class="group-title">选择题组</h2><div class="topic-list">'+groups+'</div></section>'+
-    (links ? '<section class="course-list"><h2 class="group-title">复习资料</h2><div class="actions course-actions">'+links+'</div></section>' : '')+
+    (course.textbook ? '' : studyLinks)+
     shortAnswerSection(course.shortAnswers,course.key)+
     (refs ? '<details class="course-list"><summary>参考来源</summary><ul class="reference-list">'+refs+'</ul></details>' : '');
 }
@@ -681,10 +686,15 @@ function packPage(selectedId) {
   return pageHead(selected?.stages?'课堂同难度练习':'江苏专项题组','做完后可以逐题核对答案和思路。',selected?'<a class="crumb" href="#packs">返回专项题组</a>':bankLink)+tabs+
     '<div class="pack-grid'+(selected?' pack-grid-single':'')+'">'+cards+'</div>';
 }
+function lessonContent([concept,caution,prompt,solution,reasoning]) {
+  return '<div class="lesson-facts"><section><h2>'+icon('book')+'核心要点</h2><p>'+esc(concept)+'</p></section>'+
+    '<section class="lesson-caution"><h2>'+icon('target')+'易错提醒</h2><p>'+esc(caution)+'</p></section></div>'+
+    '<section class="lesson-example"><h2>试做例题</h2><p class="example-prompt">'+esc(prompt)+'</p>'+
+    '<details><summary>展开答案与思路</summary><p><strong>答案</strong>　'+esc(solution)+'</p><p><strong>思路</strong>　'+esc(reasoning)+'</p></details></section>';
+}
 function lessonPage(topic) {
   const lesson = lessonByTopic.get(topic.key);
   if (!lesson) return empty('暂无这项讲解', '可以在学科题库中选择对应的练习。', 'book');
-  const [concept, caution, prompt, solution, reasoning] = lesson;
   const s = state.session;
   const activeQuestion = s && !endOfSession(s) ? questionById.get(s.ids[s.index]) : null;
   const practice = activeQuestion?.topic === topic.key
@@ -693,11 +703,7 @@ function lessonPage(topic) {
   const back = '<a class="crumb" href="#subject/'+topic.subject.id+'">返回'+topic.subject.name+'</a>';
   const refs = referenceItems(topic.sources);
   return '<article class="lesson-page">'+pageHead(topic.title,topic.subject.name+' · 七年级'+topic.term+'册',back)+
-    '<div class="lesson-facts"><section><h2>'+icon('book')+'核心要点</h2><p>'+esc(concept)+'</p></section>'+
-    '<section class="lesson-caution"><h2>'+icon('target')+'易错提醒</h2><p>'+esc(caution)+'</p></section></div>'+
-    '<section class="lesson-example"><h2>试做例题</h2><p class="example-prompt">'+esc(prompt)+'</p>'+
-    '<details><summary>展开答案与思路</summary><p><strong>答案</strong>　'+esc(solution)+'</p><p><strong>思路</strong>　'+esc(reasoning)+'</p></details>'+
-    '</section><div class="actions">'+practice+'</div>'+(refs?'<ul class="reference-list" aria-label="教材参考">'+refs+'</ul>':'')+'</article>';
+    lessonContent(lesson)+'<div class="actions">'+practice+'</div>'+(refs?'<ul class="reference-list" aria-label="教材参考">'+refs+'</ul>':'')+'</article>';
 }
 const empty = (heading, copy, glyph) => '<div class="empty"><span class="metric-icon">'+icon(glyph)+'</span><h2>'+heading+'</h2><p>'+copy+'</p><a class="btn primary" href="#bank">去学科题库</a></div>';
 const recentMistakeLimit = 10;

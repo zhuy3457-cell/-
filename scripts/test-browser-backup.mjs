@@ -346,3 +346,17 @@ assert.match(historyMarkup,/第二单元.*第 8 课.*第三单元.*第 9 课.*�
 assert.match(historyMarkup,/学史方法与附录.*教材第 121 页.*教材第 122 页.*教材第 123 页.*教材第 124 页.*综合复习/s);
 assert.match(historyDirectory.run(`coursePage(activeSubjectById.get('history'),'history-course-18')`),/教材第 102 页.*期末问答补练/s);
 console.log('历史七上教材目录的单元顺序、21 个起始页码和 4 个参考页与照片一致。');
+
+for (const number of [9,10,11,12,13,14,17,18,19,20,21]) {
+  const key = 'history-course-'+number;
+  historyDirectory.context.lessonKey = key;
+  const markup = historyDirectory.run(`coursePage(activeSubjectById.get('history'),lessonKey)`);
+  assert.match(markup,/核心要点.*易错提醒.*试做例题.*展开答案与思路.*选择题组/s,key);
+  assert.equal(historyDirectory.run('studyHref(lessonKey)'),'#learn/'+key);
+}
+for (const number of [15,16]) {
+  historyDirectory.context.lessonKey = 'history-map-'+number;
+  assert.match(historyDirectory.run(`coursePage(activeSubjectById.get('history'),lessonKey)`),
+    /查看本课讲解.*选择题组/s);
+}
+console.log('历史第 9–21 课均可从课程页查看讲解并进入原有练习。');
