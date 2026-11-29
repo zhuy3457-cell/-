@@ -373,6 +373,17 @@ for (const [key] of printedGeography) {
 const geoMarkup = geographyDirectory.run(`coursePage(activeSubjectById.get('geography'))`);
 assert.match(geoMarkup,/第一章.*教材第 5 页.*地球的宇宙环境.*第二章.*教材第 27 页.*美化校园.*第三章.*第六章.*探索外来食料作物传播史.*附录与附图.*教材第 120 页.*综合复习/s);
 geographyDirectory.run('start("course/geo-textbook-map-reading/geo-textbook-map-reading-practice")');
-assert.equal(geographyDirectory.run('state.session.ids.length'),9);
+for (const id of ['3','4','6a','6b']) {
+  assert.equal(geographyDirectory.run(`state.session.ids.includes('geo-checklist-4-page-8-${id}')`),true);
+}
 assert.match(geographyDirectory.run('quizPage()'),/地图的阅读.*课内巩固/s);
+for (const [key,summary,count] of [
+  ['terrain-reading',/671－354＝317 米.*随堂小测/s,3],
+  ['world-relief',/外围较陡.*随堂小测/s,2],
+  ['continents',/71%.*巴拿马运河.*随堂小测/s,3]
+]) {
+  geographyDirectory.context.geoLesson = 'geo-textbook-'+key;
+  assert.match(geographyDirectory.run(`coursePage(activeSubjectById.get('geography'),geoLesson)`),summary);
+  assert.equal(geographyDirectory.run(`allQuestions.filter(question=>question.topic===geoLesson && question.id.startsWith(geoLesson+'-')).length`),count);
+}
 console.log('七上地理 20 个教材条目按照片顺序、页码展示，均有讲解和随堂练习，原读图题可从教材课次进入。');
