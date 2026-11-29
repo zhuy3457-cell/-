@@ -38,7 +38,8 @@ function upperClassroomPractice(topic,choice) {
     prompt:'第 '+number+' 题。'+question.prompt});
   const wordQuestions = (first,items)=>items.map(([answer,explanation,...aliases],index)=>{
     const number = first+index;
-    return numbered(number,fill('补全短文中的第 '+number+' 空。',[step('第 '+number+' 空',answer,...aliases)],explanation));
+    return numbered(number,{...fill('补全短文中的第 '+number+' 空。',[step('第 '+number+' 空',answer,...aliases)],explanation),
+      materialBlank:number});
   });
   const english = topic('english','english-classroom-pages-3-4','英语学案第 3–4 页 · 第 29–56 题',
     '按照片上的原题号练习词汇、短文填空、翻译、信息还原和阅读。',[
@@ -49,8 +50,8 @@ function upperClassroomPractice(topic,choice) {
         ['lifestyle','healthy 修饰名词 lifestyle，a healthy lifestyle 表示一种健康的生活方式。'],
         ['seldom','seldom 表示很少，用来修饰 did sports。'],
         ['exercise','It is important to exercise；to 后用动词原形。'],
-        ['as well','as well 放在句尾，表示“也”。'],
-        ['keep fit','their way to keep fit 表示他们保持健康的方式。'],
+        ['as well','Lots of students are starting to love biking as well. 句子在 biking 处已经完整，as well 加上“也”的意思，即“很多学生也开始喜欢骑车了”。'],
+        ['keep fit','Many students choose biking as their way to keep fit. 这里看 to 后面的结构：way to + 动词原形。keep fit 是动词短语，表示“保持健康”。as well 虽然常放在句尾，但意思是“也”，填在 to 后不能表达“骑车的目的”。'],
         ['healthy','healthy 是形容词，修饰 living plans。']
       ]),bikePassage],
       ['cloze','短文填空 · 第 35–44 题',wordQuestions(35,[
@@ -79,7 +80,7 @@ function upperClassroomPractice(topic,choice) {
         [2,'C 用 Second 承接上段的 First，并引出学习方面的好处。'],
         [0,'A 中的 A good plan 回指前一句的 make a plan。'],
         [5,'F 在结尾呼应主题，鼓励尝试，并衔接下一句谚语。']
-      ].map(([index,explanation],i)=>numbered(47+i,choice('Which sentence fits blank '+(47+i)+'?',morningOptions,index,explanation))),morningPassage],
+      ].map(([index,explanation],i)=>numbered(47+i,{...choice('Which sentence fits blank '+(47+i)+'?',morningOptions,index,explanation),materialBlank:47+i})),morningPassage],
       ['read','阅读 · 第 52–56 题',[
         ['Why does Rat agree to go on the journey?',['He wants to see the car.','Mole is excited about the caravan trip.','He wants to buy a new horse.','He likes driving cars.'],1,'第一段说明 Mole 很兴奋，所以 Rat 同意同行。'],
         ['What does “continue” mean in Chinese here?',['放弃','暂停','继续','结束'],2,'吃完早饭后仍在路上行进，continue 表示“继续”。'],

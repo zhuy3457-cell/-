@@ -223,6 +223,9 @@ dialog::backdrop{background:#23193968}
 .pack-card .actions{margin-top:auto}
 .reading-material{margin-top:13px;background:#f7f4ff;border-radius:9px;padding:11px 13px}
 .reading-progress{margin-inline-start:10px;color:var(--muted);font-size:.84rem;font-weight:600;font-variant-numeric:tabular-nums}
+.reading-blank{background:#ffe7a3;color:#342500;border-radius:4px;padding:1px 4px;font-weight:700;white-space:nowrap}
+.reading-blank:focus{outline:2px solid var(--accent);outline-offset:3px}
+.reading-locate{margin-bottom:10px}
 .reading-material>div{margin-top:7px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 .material-diagram{display:block;width:100%;max-width:540px;height:auto;margin-top:9px;border:1px solid var(--line);border-radius:8px}
 .question-figure{margin:0}

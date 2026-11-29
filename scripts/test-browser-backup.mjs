@@ -470,3 +470,23 @@ assert.doesNotMatch(courseNavigation.run(`coursePage(activeSubjectById.get('geog
 courseNavigation.run('state.session.index = state.session.ids.length');
 assert.doesNotMatch(courseNavigation.run('coursePage()'),/继续上次练习/);
 console.log('课程目录快捷入口、分组名称和未完成续练已验证。');
+
+const readingPractice = browser();
+readingPractice.run('start("course/english-classroom-pages-3-4/english-classroom-pages-3-4-words")');
+readingPractice.run('state.session.index = 3');
+assert.match(readingPractice.run('quizPage()'),/data-material-blank[^>]*>\(32\) ____<\/mark>/);
+assert.match(readingPractice.run('quizPage()'),/data-locate-blank>定位第 32 空/);
+readingPractice.run("state.session.readingView = {key:state.session.ids[0],open:false}; state.session.index++");
+assert.match(readingPractice.run('quizPage()'),/<details class="reading-material"\s+data-reading-block=/);
+assert.match(readingPractice.run('quizPage()'),/data-material-blank[^>]*>\(33\) ____<\/mark>/);
+assert.doesNotMatch(readingPractice.run('quizPage()'),/data-material-blank[^>]*>\(32\)/);
+const blankActions = [];
+const activeBlank = {focus:()=>blankActions.push('focus'),scrollIntoView:options=>blankActions.push(options.block)};
+const readingPanel = {open:false,querySelector:()=>activeBlank};
+const locateBlankButton = {dataset:{locateBlank:''},closest:()=>({querySelector:()=>readingPanel})};
+readingPractice.handlers.get('click')({target:{closest:selector=>selector==='button'?locateBlankButton:null}});
+assert.equal(readingPanel.open,true);
+assert.deepEqual(blankActions,['focus','center']);
+readingPractice.run('start("course/english-classroom-pages-3-4/english-classroom-pages-3-4-read")');
+assert.doesNotMatch(readingPractice.run('quizPage()'),/data-locate-blank/);
+console.log('英语填空当前空格高亮、展开定位和连续题材料状态已验证。');

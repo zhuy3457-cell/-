@@ -1287,6 +1287,21 @@ function diagramFigure(diagram) {
   return '<figure class="question-figure"><img class="material-diagram" src="'+esc(diagram.src)+'" alt="'+esc(diagram.alt)+'">'+caption+'</figure>'+text;
 }
 const hasQuestionVisual = question => !!(question.diagram || question.numberLine || question.table);
+function materialBlankMarker(question) {
+  if (!Number.isInteger(question.materialBlank)) return '';
+  const marker = '('+question.materialBlank+') ____';
+  return question.material?.includes(marker) ? marker : '';
+}
+
+function readingText(question) {
+  const marker = materialBlankMarker(question);
+  if (!marker) return esc(question.material);
+  const index = question.material.indexOf(marker);
+  return esc(question.material.slice(0,index))+
+    '<mark class="reading-blank" data-material-blank tabindex="-1" aria-label="本题第 '+question.materialBlank+' 空">'+esc(marker)+'</mark>'+
+    esc(question.material.slice(index+marker.length));
+}
+
 function readingMaterial(question, expanded = false, block = null) {
   const diagram = question.diagram;
   const line = question.numberLine;
@@ -1296,7 +1311,7 @@ function readingMaterial(question, expanded = false, block = null) {
   const key = block ? ' data-reading-block="'+esc(block.key)+'"' : '';
   const progress = block ? '<span class="reading-progress">本篇 '+block.number+' / '+block.total+' 题</span>' : '';
   return '<details class="reading-material" '+(expanded?'open':'')+key+'><summary>'+title+progress+'</summary>'+
-    (question.material?'<div>'+esc(question.material)+'</div>':'')+figure+(question.table?materialTable(question.table):'')+'</details>';
+    (question.material?'<div>'+readingText(question)+'</div>':'')+figure+(question.table?materialTable(question.table):'')+'</details>';
 }
 const blankName = index => index === 0 ? '第一空' : '第二空';
 function dictationInputs(question, selected, submitted) {
@@ -1496,9 +1511,11 @@ function quizPage() {
       return '<button class="option'+status+'" type="button" data-option="'+i+'" aria-pressed="'+(option===value)+'" '+(submitted?'disabled':'')+'><span>'+String.fromCharCode(65+i)+'</span><span>'+esc(option)+'</span></button>';
     }).join('')+'</div>'
     : '<input class="answer-input" id="answerInput" aria-label="填写答案" placeholder="整数、小数或分数（如 1/2）" autocomplete="off" maxlength="32" value="'+esc(value)+'" '+(submitted?'disabled':'')+'>';
+  const locateBlank = materialBlankMarker(q)
+    ? '<button type="button" class="btn secondary reading-locate" data-locate-blank>定位第 '+q.materialBlank+' 空</button>' : '';
   const comparison = submitted && q.steps ? stepReview(q,submitted) : submitted && q.blanks ? dictationReview(q,submitted) : '<p><b>正确答案</b>　'+esc(q.correct)+'</p>';
   const feedback = submitted ? '<div class="feedback '+(submitted.ok?'good':'bad')+'" id="feedback" tabindex="-1"><strong>'+(submitted.ok?'答对了！':'答错了，已加入错题本')+'</strong>'+comparison+answerExplanation(q)+lessonLink(q.topic,'crumb feedback-lesson')+'</div>' : '';
-  return '<section class="quiz">'+back+'<div class="quiz-meta"><span>'+esc(s.label)+'</span><span>第 '+(s.index+1)+' / '+s.ids.length+' 题</span></div><div class="track" role="progressbar" aria-label="练习进度" aria-valuenow="'+(s.index+(submitted?1:0))+'" aria-valuemax="'+s.ids.length+'"><div style="width:'+100*(s.index+(submitted?1:0))/s.ids.length+'%"></div></div><form class="question" id="questionForm"><div class="quiz-chips"><span class="chip">'+topic.subject.name+' · '+topic.term+'册 · '+(q.steps?'分步填空':q.blanks?'默写填空':q.options?'单选题':'填空题')+'</span><span class="chip level-'+level+'">'+difficultyName(level)+'</span>'+(stage?'<span class="chip">'+esc(stage)+'</span>':'')+'</div>'+readingMaterial(q,expanded,block)+'<h1>'+esc(prompt)+'</h1>'+options+feedback+'<div class="actions quiz-actions">'+favoriteButton(q.id)+(submitted?'<button type="button" class="btn primary" id="nextQuestion">'+(s.index+1===s.ids.length?'查看结果':'下一题')+'</button>':'<button type="submit" class="btn primary" id="submitAnswer" '+(q.steps || q.blanks || value?'':'disabled')+'>提交答案</button>')+'</div></form></section>';
+  return '<section class="quiz">'+back+'<div class="quiz-meta"><span>'+esc(s.label)+'</span><span>第 '+(s.index+1)+' / '+s.ids.length+' 题</span></div><div class="track" role="progressbar" aria-label="练习进度" aria-valuenow="'+(s.index+(submitted?1:0))+'" aria-valuemax="'+s.ids.length+'"><div style="width:'+100*(s.index+(submitted?1:0))/s.ids.length+'%"></div></div><form class="question" id="questionForm"><div class="quiz-chips"><span class="chip">'+topic.subject.name+' · '+topic.term+'册 · '+(q.steps?'分步填空':q.blanks?'默写填空':q.options?'单选题':'填空题')+'</span><span class="chip level-'+level+'">'+difficultyName(level)+'</span>'+(stage?'<span class="chip">'+esc(stage)+'</span>':'')+'</div>'+readingMaterial(q,expanded,block)+'<h1>'+esc(prompt)+'</h1>'+locateBlank+options+feedback+'<div class="actions quiz-actions">'+favoriteButton(q.id)+(submitted?'<button type="button" class="btn primary" id="nextQuestion">'+(s.index+1===s.ids.length?'查看结果':'下一题')+'</button>':'<button type="submit" class="btn primary" id="submitAnswer" '+(q.steps || q.blanks || value?'':'disabled')+'>提交答案</button>')+'</div></form></section>';
 }
 function render(moveFocus = false) {
   for (const audio of app.querySelectorAll?.('audio[data-listening-player]') ?? []) saveListeningPosition(audio,true);
@@ -1558,6 +1575,13 @@ app.addEventListener('click',event => {
     app.querySelector('[data-term="'+state.term+'"]')?.focus({preventScroll:true});
   } else if (button.dataset.shortAnswerJump !== undefined) {
     document.querySelector('#shortAnswerHeading')?.focus();
+  } else if (button.dataset.locateBlank !== undefined) {
+    const panel = button.closest('form')?.querySelector('.reading-material');
+    const blank = panel?.querySelector('[data-material-blank]');
+    if (!blank) return;
+    panel.open = true;
+    blank.focus({preventScroll:true});
+    blank.scrollIntoView({block:'center'});
   } else if (button.dataset.start) {
     start(button.dataset.start,button.dataset.back);
   } else if (button.dataset.resultFilter) {
