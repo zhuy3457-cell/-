@@ -1406,7 +1406,8 @@ const sevenUpperReview = (() => {
     brackets,happyFour,happyThree,environment,ecosystem,warringStates,family,narrative,hollowTree,weeklyChinese,
     weekendChinese,practiceChinese,chineseHoliday,chinesePaper,
     ...biologyPaperPractice(topic,choice),
-    ...upperClassroomPractice(topic,choice)
+    ...upperClassroomPractice(topic,choice),
+    ...historyGeographyClassroom(topic,choice)
   ];
 })();
 

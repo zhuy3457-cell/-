@@ -159,20 +159,26 @@ const courseCatalog = (() => {
     note: '参考修订教材的单元主题和活动安排。'
   }];
   const historyFinal = sevenUpperReview.find(module=>module.key==='history-final-questions');
+  const historyMidterm = sevenUpperReview.find(module=>module.key==='history-midterm-recall-1-10');
   const history = historyTextbookUnits.flatMap(({title,lessons})=>lessons.map(([key,page])=>{
     const lessonNumber = Number(key.split('-').at(-1));
     const extra = historyFinal.sections.find(section=>section.key==='lesson-'+lessonNumber);
     const course = topicCourse(key);
-    const practice = extra ? makeCourse(key,course.title,course.description,
-      [...course.groups,{key:historyFinal.key+'-'+extra.key,title:'期末问答补练',ids:extra.ids}],
-      course.studyKeys,historySources) : {...course,sources:historySources};
+    const groups = [...course.groups];
+    if (extra) groups.push({key:historyFinal.key+'-'+extra.key,title:'期末问答补练',ids:extra.ids});
+    const recall = historyMidterm.sections.find(section=>section.key==='lesson-'+lessonNumber);
+    if (recall) groups.push({key:historyMidterm.key+'-'+recall.key,title:'期中背诵填空',ids:recall.ids});
+    const practice = makeCourse(key,course.title,course.description,groups,course.studyKeys,historySources);
     return {...practice,textbook:{unit:title,page,lessonNumber}};
   })).concat(['history-chronology','history-source-reading'].map(key=>({...topicCourse(key),sources:historySources})));
+  const mapWorksheets = sevenUpperReview.find(module=>module.key==='geo-classroom-map-worksheets');
   const geography = geographyTextbookChapters.flatMap(chapter=>chapter.lessons.map(([slug,page,,,,,,practiceIds])=>{
     const key = 'geo-textbook-'+slug;
     const topic = topics.get(key);
     const groups = [fullGroup(key,'随堂小测')];
     if (practiceIds.length) groups.push({key:key+'-practice',title:'课内巩固',ids:practiceIds});
+    if (slug==='map-reading') groups.push(sectionGroup(mapWorksheets,0));
+    if (slug==='map-choice') groups.push(sectionGroup(mapWorksheets,1),sectionGroup(mapWorksheets,2));
     const course = makeCourse(key,topic.title,topic.description,groups,[key],topic.sources);
     return {...course,textbook:{unit:chapter.title,page}};
   }));

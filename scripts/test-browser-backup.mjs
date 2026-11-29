@@ -446,3 +446,11 @@ assert.equal(classroomPractice.run(`questionById.get('english-classroom-pages-3-
 assert.equal(classroomPractice.run(`questionById.get('english-classroom-pages-3-4-q55').correct`),'Toad likes cars very much after seeing one.');
 assert.match(classroomPractice.run(`readingMaterial(questionById.get('english-classroom-pages-3-4-q55'),true)`),/try to fix the caravan but fail/);
 console.log('英语第 29–56 题及对应语段、数学 5.1 与生物提纲填空的课程入口已验证。');
+
+const mapAndRecallCourses = browser();
+assert.equal(mapAndRecallCourses.run("courseByKey.get('history-midterm-recall-1-10').ids.length"),12);
+assert.equal(mapAndRecallCourses.run("courseByKey.get('geo-classroom-map-worksheets').ids.length"),16);
+assert.match(mapAndRecallCourses.run(`coursePage(activeSubjectById.get('history'),'history-course-9')`),/期中背诵填空/);
+assert.match(mapAndRecallCourses.run(`coursePage(activeSubjectById.get('geography'),'geo-textbook-map-choice')`),/图说地理.*第 1–10 题/s);
+assert.match(mapAndRecallCourses.run(`readingMaterial(questionById.get('geo-classroom-map-worksheets-1'),true)`),/指北针.*城楼.*左下方.*粮草区.*右上方/s);
+assert.equal(mapAndRecallCourses.run("questionById.get('geo-classroom-map-worksheets-11').correct"),'西北');

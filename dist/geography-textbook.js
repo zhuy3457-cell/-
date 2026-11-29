@@ -39,7 +39,7 @@ const geographyTextbookChapters = [
       ['甲地海拔 671 米，乙地海拔 354 米。两地相对高度是多少？','317 米。','671－354＝317 米。'],
       ['同张等高线图上，哪条路线通常坡度较缓？',['等高线较疏的路线','穿过最多重合等高线的路线','图上颜色最深的路线','名称最长的路线'],0,'相同高差分布在较长水平距离内，坡度通常较缓。'],[...earthExamIds(18,19,'38-2','38-4'),'geo-month1-map-contours']],
     ['map-choice',37,'地图的选择和应用',
-      '按任务选地图：查询跨城路线用交通图，查看场馆入口用导览图，判断坡度用适合范围的地形图。数字地图可缩放、检索和导航，使用时要区分缩放显示、实际距离和信息的更新时间。',
+      '按任务选地图：查询行政边界用行政区划图，查询跨城路线用交通图，查看场馆入口用导览图，判断坡度用适合范围的地形图。查河湖分布可选水系图，了解时事地点可查世界政区图。\n数字地图可缩放、检索和导航，也可用于城市管理、资源调查和灾害监测。结合卫星导航，设备能获知位置；地图服务根据路段速度等数据估计路况。',
       '放大手机上的地图可以看到更多细节，实地距离本身不会变。',
       ['从外地去体育馆并寻找指定入口，可以先后用哪两类地图？','先用交通图规划到体育馆的路线，再用场馆导览图找入口。','先解决较大范围的路线，再解决较小范围的设施定位。'],
       ['想沿步道判断何处坡度最陡，最合适的是？',['世界政区图','城市地铁线路图','当地等高线地形图','世界语言分布图'],2,'等高线图能提供高差和水平分布信息。'],earthExamIds(21,22,23,28,30)],
@@ -135,7 +135,9 @@ const geoLessonSources = {
     {title:'NASA · 太阳系行星',url:'https://science.nasa.gov/solar-system/planets/',note:'核对八颗行星的顺序。'},
     {title:'国家航天局 · 中国航天里程碑',url:'https://www.cnsa.gov.cn/n6758823/n6758838/c6770256/content.html',note:'核对东方红一号、神舟五号和嫦娥一号的任务。'}
   ],
-  motion:[{title:'NASA Space Place · 四季的成因',url:'https://spaceplace.nasa.gov/seasons/en/',note:'核对地轴倾斜与季节的关系。'}]
+  motion:[{title:'NASA Space Place · 四季的成因',url:'https://spaceplace.nasa.gov/seasons/en/',note:'核对地轴倾斜与季节的关系。'}],
+  'map-choice':[{title:'Google 地图 · 路况数据来源',url:'https://developers.google.com/maps/documentation/roads-management-insights/data',
+    note:'用聚合行驶速度估计道路通行情况的实例。'}]
 };
 const geographyTextbookExtraQuestions = {
   'terrain-reading':[
