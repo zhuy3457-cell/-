@@ -415,3 +415,15 @@ for (const [id,expected] of [
   assert.match(biologyDirectory.run(`readingMaterial(questionById.get(tableQuestionId),true)`),expected);
 }
 console.log('生物生态专题入口、鼠妇与湿度数据表、历史聚落对照题已验证。');
+
+const biologyPapers = browser();
+const paperQuestionNumbers = key => JSON.parse(biologyPapers.run(`JSON.stringify(courseByKey.get('${key}').ids.map(id=>Number(id.split('-q').at(-1))))`));
+const numbersBetween = (first,last) => Array.from({length:last-first+1},(_,index)=>first+index);
+assert.deepEqual(paperQuestionNumbers('bio-midterm-mock-paper'),numbersBetween(1,27));
+assert.deepEqual(paperQuestionNumbers('bio-practice-one-paper'),[...numbersBetween(1,5),...numbersBetween(13,45)]);
+biologyPapers.run('start("course/bio-practice-one-paper/bio-practice-one-paper-page-7")');
+assert.equal(biologyPapers.run('state.session.ids.length'),2);
+assert.match(biologyPapers.run(`readingMaterial(questionById.get('bio-practice-one-paper-q45'),true)`),/向阳处.*20 ℃.*适量浇水.*黑暗处/s);
+assert.match(biologyPapers.run(`readingMaterial(questionById.get('bio-midterm-mock-paper-q14'),true)`),/浮游动物.*蟹、虾/s);
+assert.equal(biologyPapers.run(`questionById.get('bio-practice-one-paper-q45').correct`),'AC');
+console.log('两套生物卷均按照片原页与题号分组，缺页未混入题组，双选及材料表已验证。');

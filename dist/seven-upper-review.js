@@ -1404,7 +1404,8 @@ const sevenUpperReview = (() => {
   return [
     geography,history,historyClozeSupplement,historyFinalQuestions,grammar,take,math,absolute,quantities,divisionPower,midpoint,microscope,ecology,civicsMidterm,civicsExam,
     brackets,happyFour,happyThree,environment,ecosystem,warringStates,family,narrative,hollowTree,weeklyChinese,
-    weekendChinese,practiceChinese,chineseHoliday,chinesePaper
+    weekendChinese,practiceChinese,chineseHoliday,chinesePaper,
+    ...biologyPaperPractice(topic,choice)
   ];
 })();
 
