@@ -360,3 +360,19 @@ for (const number of [15,16]) {
     /查看本课讲解.*选择题组/s);
 }
 console.log('历史第 9–21 课均可从课程页查看讲解并进入原有练习。');
+
+const geographyDirectory = browser();
+const printedGeography = JSON.parse(geographyDirectory.run(`JSON.stringify(courseCatalog.get('geography/上').lessons
+  .filter(course=>course.textbook).map(course=>[course.key,course.textbook.page]))`));
+assert.deepEqual(printedGeography.map(([,page])=>page),[1,6,11,21,28,32,37,41,44,52,57,66,72,79,84,92,98,103,109,117]);
+for (const [key] of printedGeography) {
+  geographyDirectory.context.geoLesson = key;
+  assert.match(geographyDirectory.run(`coursePage(activeSubjectById.get('geography'),geoLesson)`),
+    /核心要点.*易错提醒.*试做例题.*随堂小测/s,key);
+}
+const geoMarkup = geographyDirectory.run(`coursePage(activeSubjectById.get('geography'))`);
+assert.match(geoMarkup,/第一章.*教材第 5 页.*地球的宇宙环境.*第二章.*教材第 27 页.*美化校园.*第三章.*第六章.*探索外来食料作物传播史.*附录与附图.*教材第 120 页.*综合复习/s);
+geographyDirectory.run('start("course/geo-textbook-map-reading/geo-textbook-map-reading-practice")');
+assert.equal(geographyDirectory.run('state.session.ids.length'),9);
+assert.match(geographyDirectory.run('quizPage()'),/地图的阅读.*课内巩固/s);
+console.log('七上地理 20 个教材条目按照片顺序、页码展示，均有讲解和随堂练习，原读图题可从教材课次进入。');

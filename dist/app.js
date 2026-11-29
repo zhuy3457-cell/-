@@ -425,12 +425,16 @@ function coursePage(subject, key) {
   const cards = (items,title)=>items.length ? '<section class="course-list"><h2 class="group-title">'+title+'</h2><div class="topic-list">'+items.map(course=>
     '<a class="row course-row" href="'+courseByKey.get(course.key).href+'"><div><h3>'+esc(course.title)+'</h3><p>'+
     (course.textbook ? '教材第 '+course.textbook.page+' 页 · ' : '')+esc(course.description)+'</p></div><span class="crumb">'+courseProgress(course.ids,done)+'</span></a>').join('')+'</div></section>' : '';
-  const textbookDirectory = subject.id==='history' && state.term==='上'
-    ? historyTextbookUnits.map(unit=>cards(unit.lessons.map(([key])=>courseByKey.get(key)),esc(unit.title))).join('')+
-      '<section class="course-list"><h2 class="group-title">学史方法与附录</h2><ul class="reference-list">'+
-      historyTextbookReferences.map(([title,page])=>'<li>'+esc(title)+' · 教材第 '+page+' 页</li>').join('')+'</ul></section>'+
-      cards(lessons.filter(course=>!course.textbook),'综合复习')
-    : cards(lessons,'已收录的课次与单元');
+  const textbook = state.term==='上' && {
+    history:{units:historyTextbookUnits,keyFor:id=>id,references:historyTextbookReferences,referenceTitle:'学史方法与附录'},
+    geography:{units:geographyTextbookChapters,keyFor:id=>'geo-textbook-'+id,references:geographyTextbookReferences,referenceTitle:'附录与附图'}
+  }[subject.id];
+  const textbookDirectory = textbook ? textbook.units.map(unit=>cards(
+    unit.lessons.map(([id])=>courseByKey.get(textbook.keyFor(id))),
+    esc(unit.title)+(unit.page?' · 教材第 '+unit.page+' 页':'')
+  )).join('')+'<section class="course-list"><h2 class="group-title">'+textbook.referenceTitle+'</h2><ul class="reference-list">'+
+    textbook.references.map(([title,page])=>'<li>'+esc(title)+(page?' · 教材第 '+page+' 页':'')+'</li>').join('')+
+    '</ul></section>'+cards(lessons.filter(course=>!course.textbook),'综合复习') : cards(lessons,'已收录的课次与单元');
   return pageHead(subject.name+' · 按课练习',termName(),'<a class="crumb" href="#course">全部学科</a>')+
     '<div class="section-head"><a class="crumb" href="#subject/'+subject.id+'">学科题库</a>'+termTabs()+'</div>'+
     textbookDirectory+cards(topics,'知识点练习');
@@ -687,7 +691,8 @@ function packPage(selectedId) {
     '<div class="pack-grid'+(selected?' pack-grid-single':'')+'">'+cards+'</div>';
 }
 function lessonContent([concept,caution,prompt,solution,reasoning]) {
-  return '<div class="lesson-facts"><section><h2>'+icon('book')+'核心要点</h2><p>'+esc(concept)+'</p></section>'+
+  return '<div class="lesson-facts"><section><h2>'+icon('book')+'核心要点</h2>'+
+    concept.split('\n').map(paragraph=>'<p>'+esc(paragraph)+'</p>').join('')+'</section>'+
     '<section class="lesson-caution"><h2>'+icon('target')+'易错提醒</h2><p>'+esc(caution)+'</p></section></div>'+
     '<section class="lesson-example"><h2>试做例题</h2><p class="example-prompt">'+esc(prompt)+'</p>'+
     '<details><summary>展开答案与思路</summary><p><strong>答案</strong>　'+esc(solution)+'</p><p><strong>思路</strong>　'+esc(reasoning)+'</p></details></section>';

@@ -168,6 +168,14 @@ const courseCatalog = (() => {
       course.studyKeys,historySources) : {...course,sources:historySources};
     return {...practice,textbook:{unit:title,page,lessonNumber}};
   })).concat(['history-chronology','history-source-reading'].map(key=>({...topicCourse(key),sources:historySources})));
+  const geography = geographyTextbookChapters.flatMap(chapter=>chapter.lessons.map(([slug,page,,,,,,practiceIds])=>{
+    const key = 'geo-textbook-'+slug;
+    const topic = topics.get(key);
+    const groups = [fullGroup(key,'随堂小测')];
+    if (practiceIds.length) groups.push({key:key+'-practice',title:'课内巩固',ids:practiceIds});
+    const course = makeCourse(key,topic.title,topic.description,groups,[key],topic.sources);
+    return {...course,textbook:{unit:chapter.title,page}};
+  }));
   const namedCourses = {
     chinese: {上: [...chinese, ...poemCourses('上')], 下: poemCourses('下')},
     math: {上: math},
@@ -179,7 +187,7 @@ const courseCatalog = (() => {
       shortAnswers:module.shortAnswers
     }))},
     history: {上: history},
-    geography: {上: geoReviewModules.map(module => {
+    geography: {上: geography.concat(geoReviewModules.map(module => {
       if (!module.firstPageIds) return topicCourse(module.key);
       const laterPage = {...fullGroup(module.key,module.laterPageTitle),pageNumber:module.firstPageNumber+1};
       const extraPages = module.extraPageGroups ?? [];
@@ -189,7 +197,7 @@ const courseCatalog = (() => {
         {key:module.key+'-page-'+module.firstPageNumber,title:module.firstPageTitle,ids:module.firstPageIds,pageNumber:module.firstPageNumber},
         laterPage,...extraPages
       ].sort((a,b)=>a.pageNumber-b.pageNumber),[module.key]);
-    })},
+    }))},
     biology: {上: biologyReviewModules.map(module => topicCourse(module.key))}
   };
   const groupedTopicKeys = new Set(['dictation-upper', 'dictation-lower', 'rational', 'algebra', 'geometry']);
