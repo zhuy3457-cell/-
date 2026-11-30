@@ -331,7 +331,7 @@ dialog::backdrop{background:#23193968}
 .course-description{color:var(--muted);line-height:1.6}
 .course-actions{justify-content:flex-start}
 .course-row:hover{border-color:#baa7ee}
-.course-resume{margin-bottom:16px;border-inline-start:4px solid var(--accent)}
+.practice-resume{margin-bottom:16px;border-inline-start:4px solid var(--accent)}
 .course-row .crumb{flex:none}
 .course-list summary{cursor:pointer}
 @media(max-width:570px){.course-row{align-items:flex-start;flex-direction:column;gap:5px}.course-list{margin-top:18px}}

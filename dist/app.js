@@ -101,6 +101,7 @@ const reviewIds = unit => unit.practiceIds ?? unit.questions.map(question=>quest
 const remainingReviewIds = (unit, correctIds) => reviewIds(unit).filter(id=>!correctIds.has(id));
 const missedSessionIds = session => [...new Set(session.answers.filter(answer=>!answer.ok && questionById.has(answer.id)).map(answer=>answer.id))];
 const endOfSession = s => s.index >= s.ids.length;
+const isMistakePractice = key => /^(mistakes(?:\/|$)|one\/|topic-mistakes\/|session-mistakes$)/.test(key);
 const isActiveSession = s => !!s && s.ids.length>0 && s.ids.every(isActiveQuestion);
 const percent = (right,total) => total ? Math.round(right / total * 100) + '%' : '—';
 const termName = () => '七年级' + state.term + '册';
@@ -424,8 +425,11 @@ function courseResume(courseSubject) {
   if (!current?.key?.startsWith('course/') || endOfSession(current) || !isActiveSession(current)) return '';
   const course = courseByKey.get(current.key.split('/')[1]);
   if (!course || course.term!==state.term || (courseSubject && courseSubject.id!==course.subjectId)) return '';
-  return '<a class="row course-row course-resume" href="#quiz"><div><h3>继续上次练习</h3><p>'+
-    esc(current.label || course.title)+'</p></div><span class="crumb">第 '+(current.index+1)+' / '+current.ids.length+' 题</span></a>';
+  return resumeCard('继续上次练习',current.label || course.title,current);
+}
+function resumeCard(title,label,session) {
+  return '<a class="row course-row practice-resume" href="#quiz"><div><h3>'+title+'</h3><p>'+
+    esc(label)+'</p></div><span class="crumb">第 '+(session.index+1)+' / '+session.ids.length+' 题</span></a>';
 }
 
 function coursePage(subject, key) {
@@ -766,6 +770,10 @@ function correctedMistakes() {
   return new Map([...corrected].reverse().filter(([id])=>isActiveQuestion(id) && !state.mistakes[id]));
 }
 function mistakePage(subject, correctedView = false) {
+  const current = state.session;
+  const canResume = isActiveSession(current) && !endOfSession(current) && isMistakePractice(current.key) &&
+    (!subject || current.ids.every(id=>questionById.get(id).subject===subject.id));
+  const resume = canResume ? resumeCard('继续错题复练',current.label,current) : '';
   const pendingIds = mistakeIds();
   const corrected = correctedMistakes();
   const subjectId = subject?.id ?? '';
@@ -790,7 +798,7 @@ function mistakePage(subject, correctedView = false) {
   const tabs = '<nav class="record-filter" aria-label="按学科筛选错题">'+filters.map(([id,name,count])=>
     '<a class="btn secondary" '+(id===subjectId?'aria-current="true" ':'')+'href="'+mistakesHref(id,correctedView)+'">'+esc(name)+' '+count+'</a>'
   ).join('')+'</nav>';
-  const heading = pageHead('错题本','答错的题进入待复练，答对后归入已订正。',homeLink)+statuses+tabs;
+  const heading = pageHead('错题本','答错的题进入待复练，答对后归入已订正。',homeLink)+resume+statuses+tabs;
   const ids = correctedView ? correctedInScope : orderMistakes(pendingInScope);
   if (!ids.length) {
     if (correctedView) {
@@ -1251,7 +1259,8 @@ function start(key, backTarget) {
     ids = orderMistakes(mistakeIds().filter(questionId=>!subject || questionById.get(questionId).subject===id));
     if (term==='recent') ids = ids.slice(0,recentMistakeLimit);
     if (term==='repeated') ids = repeatedMistakes(ids).slice(0,recentMistakeLimit);
-    label = (subject ? subject.name+' · ' : '')+'错题复练';
+    const practice = term==='repeated' ? '易错题复练' : term==='recent' ? '最近错题复练' : '错题复练';
+    label = (subject ? subject.name+' · ' : '')+practice;
     back = mistakesHref(id);
   } else if (kind === 'one') {
     ids = [id];
@@ -1514,7 +1523,7 @@ function quizPage() {
   const paper = worksheetItems(s);
   if (endOfSession(s)) {
     const right = s.answers.filter(a=>a.ok).length;
-    const fromMistakes = /^(mistakes(?:\/|$)|one\/|topic-mistakes\/|session-mistakes$)/.test(s.key);
+    const fromMistakes = isMistakePractice(s.key);
     const wrong = missedSessionIds(s).length;
     const retry = s.key.startsWith('mixed/') ? startButton(s.key,'再出一组','secondary')
       : (/^(mistakes(?:\/|$)|session-mistakes$|topic-mistakes\/|review-remaining\/|course\/[^/]+\/remaining$)/.test(s.key) ? '' : startButton(s.key,'再练一遍','secondary','',s.back));

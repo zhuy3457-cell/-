@@ -13,8 +13,7 @@ const sources = process.argv[2]
 assert.ok(sources.length);
 if (process.argv[2]) assert.doesNotMatch(html,/<script\s[^>]*src=|<link rel="stylesheet"/);
 
-function browser(fetch) {
-  const saved = new Map();
+function browser(fetch, saved = new Map()) {
   const handlers = new Map();
   const node = {innerHTML:'',addEventListener(){},focus(){},scrollIntoView(){}};
   const app = {innerHTML:'',querySelector:()=>null,addEventListener:(type,handler)=>handlers.set(type,handler)};
@@ -380,6 +379,44 @@ assert.equal(mistakesBrowser.run('state.session.back'),'#mistakes/math/corrected
 assert.equal(mistakesBrowser.run('correctedMistakes().has(reviewTarget.id)'),false);
 assert.equal(mistakesBrowser.run('mistakeIds().includes(reviewTarget.id)'),true);
 console.log('易错题按错误次数分组，复练结果显示订正进度，已订正题可重做并在答错后回到待复练。');
+
+const resumeBrowser = browser();
+resumeBrowser.run(`
+  const resumeQuestions = allQuestions.filter(question=>isActiveQuestion(question.id) && question.subject==='math' && question.options).slice(0,2);
+  state.mistakes = Object.fromEntries(resumeQuestions.map((question,index)=>[question.id,{count:2,time:2-index}]));
+  start('mistakes/math/repeated');
+  location.hash = '#quiz';
+  const first = resumeQuestions[0];
+  state.session.selected = first.options.find(option=>answerMatches(first,option));
+  answer(state.session,first);
+  state.session.index++;
+  state.session.selected = resumeQuestions[1].options[0];
+  save();
+`);
+const resumed = browser(undefined,resumeBrowser.saved);
+const resumeMarkup = resumed.run(`
+  location.hash = '#mistakes/math';
+  render();
+  app.innerHTML;
+`);
+assert.match(resumeMarkup,/href="#quiz"><div><h3>继续错题复练<\/h3><p>数学 · 易错题复练<\/p><\/div><span class="crumb">第 2 \/ 2 题/);
+assert.doesNotMatch(resumed.run('mistakePage(activeSubjectById.get("english"))'),/继续错题复练/);
+assert.match(resumed.run('mistakePage()'),/继续错题复练/);
+assert.match(resumed.run('mistakePage(activeSubjectById.get("math"),true)'),/继续错题复练/);
+assert.match(resumed.run('location.hash = "#quiz"; render(); app.innerHTML;'),/第 2 \/ 2 题.*aria-pressed="true"/s);
+assert.equal(resumed.run('state.session.answers[0].ok'),true);
+assert.equal(resumed.run('state.session.selected'),resumeBrowser.run('state.session.selected'));
+resumed.run(`
+  const last = questionById.get(state.session.ids[1]);
+  state.session.selected = last.options.find(option=>answerMatches(last,option));
+  answer(state.session,last);
+`);
+assert.match(resumed.run('mistakePage(activeSubjectById.get("math"))'),/继续错题复练.*这科暂无待复练错题/s);
+assert.match(resumed.run('quizPage()'),/查看结果/);
+assert.doesNotMatch(resumed.run('state.session.index++; mistakePage()'),/继续错题复练/);
+assert.doesNotMatch(resumed.run('location.hash = "#mistakes"; start("daily"); mistakePage()'),/继续错题复练/);
+console.log('错题复练可在刷新后回到原题，恢复已选答案；全部订正后仍能继续到结果页。');
+
 
 
 const historyDirectory = browser();
