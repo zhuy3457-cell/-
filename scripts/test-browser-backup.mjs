@@ -25,6 +25,7 @@ function browser(fetch, saved = new Map()) {
     crypto:webcrypto,fetch,
     localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)}
   });
+  context.history = {replaceState(_state,_title,hash){context.location.hash=hash;}};
   for (const source of sources) vm.runInContext(source,context);
   return {context, run:code=>vm.runInContext(code,context), saved, handlers};
 }
@@ -393,7 +394,7 @@ resumeBrowser.run(`
   state.session.selected = resumeQuestions[1].options[0];
   save();
 `);
-const resumed = browser(undefined,resumeBrowser.saved);
+const resumed = browser(undefined,new Map(resumeBrowser.saved));
 const resumeMarkup = resumed.run(`
   location.hash = '#mistakes/math';
   render();
@@ -416,6 +417,44 @@ assert.match(resumed.run('quizPage()'),/查看结果/);
 assert.doesNotMatch(resumed.run('state.session.index++; mistakePage()'),/继续错题复练/);
 assert.doesNotMatch(resumed.run('location.hash = "#mistakes"; start("daily"); mistakePage()'),/继续错题复练/);
 console.log('错题复练可在刷新后回到原题，恢复已选答案；全部订正后仍能继续到结果页。');
+
+const switchBrowser = browser(undefined,new Map(resumeBrowser.saved));
+switchBrowser.run('start("daily")');
+const afterSwitch = browser(undefined,switchBrowser.saved);
+assert.equal(afterSwitch.run('state.session.key'),'daily');
+assert.match(afterSwitch.run('home()'),/href="#quiz\/mistakes"[^>]*>.*继续错题复练/s);
+assert.match(afterSwitch.run('mistakePage(activeSubjectById.get("math"))'),/href="#quiz\/mistakes".*继续错题复练.*第 2 \/ 2 题/s);
+afterSwitch.run('location.hash = "#quiz/mistakes"; render()');
+assert.equal(afterSwitch.run('location.hash'),'#quiz');
+assert.equal(afterSwitch.run('state.session.key'),'mistakes/math/repeated');
+assert.equal(afterSwitch.run('state.session.index'),1);
+assert.equal(afterSwitch.run('state.session.selected'),resumeBrowser.run('state.session.selected'));
+assert.equal(afterSwitch.run('state.session.answers[0].ok'),true);
+assert.equal(afterSwitch.run('state.pausedPractice.key'),'daily');
+afterSwitch.run('location.hash = "#course"; start("course/geo-temperature-year-range/geo-temperature-year-range")');
+assert.equal(afterSwitch.run('state.pausedPractice.key'),'mistakes/math/repeated');
+afterSwitch.run('location.hash = "#mistakes/math"; start("mistakes/math/repeated")');
+assert.equal(afterSwitch.run('state.session.index'),1);
+assert.equal(afterSwitch.run('state.pausedPractice.key'),'course/geo-temperature-year-range/geo-temperature-year-range');
+assert.match(afterSwitch.run('courseResume(activeSubjectById.get("geography"))'),/href="#quiz\/practice".*继续上次练习/s);
+const restoredCourse = afterSwitch.run('JSON.stringify(state.pausedPractice)');
+afterSwitch.run('location.hash = "#quiz/practice"; render()');
+assert.equal(afterSwitch.run('JSON.stringify(state.session)'),restoredCourse);
+assert.equal(afterSwitch.run('state.attempts.length'),1);
+afterSwitch.run(`
+  location.hash = '#quiz/mistakes';
+  render();
+  const finalQuestion = questionById.get(state.session.ids[1]);
+  state.session.selected = finalQuestion.options.find(option=>answerMatches(finalQuestion,option));
+  answer(state.session,finalQuestion);
+  state.session.index++;
+  save();
+`);
+assert.doesNotMatch(afterSwitch.run('mistakePage()'),/继续错题复练/);
+assert.match(afterSwitch.run('home()'),/href="#quiz\/practice".*继续上次练习/s);
+assert.equal(afterSwitch.run('state.attempts.length'),2);
+console.log('错题复练和每日练习、课程练习可以来回切换，恢复进度且不会重复记答题。');
+
 
 
 

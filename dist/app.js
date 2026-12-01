@@ -48,7 +48,7 @@ const difficultyLevels = new Map([
   ['challenge', ['挑战','综合多个条件、比较方案，或完成两步及以上的推理。']]
 ]);
 const cleanLevel = value => difficultyLevels.has(value) ? value : 'all';
-let state = {term:'上', difficulty:'all', attempts:[], mistakes:{}, favorites:[], favoriteChanges:{}, session:null};
+let state = {term:'上', difficulty:'all', attempts:[], mistakes:{}, favorites:[], favoriteChanges:{}, session:null, pausedPractice:null};
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) state = {...state, ...saved};
@@ -103,6 +103,19 @@ const missedSessionIds = session => [...new Set(session.answers.filter(answer=>!
 const endOfSession = s => s.index >= s.ids.length;
 const isMistakePractice = key => /^(mistakes(?:\/|$)|one\/|topic-mistakes\/|session-mistakes$)/.test(key);
 const isActiveSession = s => !!s && s.ids.length>0 && s.ids.every(isActiveQuestion);
+const canResumePractice = session => isActiveSession(session) && !endOfSession(session);
+const practiceKind = session => isMistakePractice(session?.key) ? 'mistakes' : 'practice';
+const resumablePractice = kind => [state.session,state.pausedPractice]
+  .find(session=>canResumePractice(session) && practiceKind(session)===kind);
+const resumeHref = session => session===state.session ? '#quiz' : '#quiz/'+practiceKind(session);
+function activatePractice(session) {
+  const previous = state.session;
+  if (practiceKind(previous)!==practiceKind(session)) {
+    state.pausedPractice = canResumePractice(previous) ? previous : null;
+  }
+  state.session = session;
+  save();
+}
 const percent = (right,total) => total ? Math.round(right / total * 100) + '%' : '—';
 const termName = () => '七年级' + state.term + '册';
 const startButton = (key, label, style = 'primary', symbol = '', back = '') => '<button type="button" class="btn '+style+'" data-start="'+key+'"'+(back?' data-back="'+back+'"':'')+'>'+(symbol ? icon(symbol) : '')+label+'</button>';
@@ -369,14 +382,20 @@ function publicStudyShortcuts() {
 }
 function home() {
   const daily = state.attempts.filter(item=>item.date===dateKey() && isActiveQuestion(item.id));
-  const canResume = isActiveSession(state.session) && !endOfSession(state.session);
-  const continuation = canResume
-    ? '<a class="btn secondary" href="#quiz">'+icon('book')+'继续上次练习</a>'
-    : mixedLink();
-  return '<section class="hero"><img class="hero-art" src="workbook.webp" alt="" fetchpriority="high"><div class="hero-content"><span class="pill">'+icon('book')+'江苏 · 七年级</span><h1>今天想练哪一科？</h1><p>每天练 5 道题，优先复练旧错题和尝试新题。<br>提交后即可查看解析。</p><div class="hero-actions">'+startButton('daily','每日练习','primary','bolt')+
-    '<a class="btn secondary" href="#course">'+icon('book')+'按课练习</a>'+continuation+
-    (canResume ? '<a class="quick-link" href="#mixed">自选组卷</a>' : '')+
-    '</div></div></section><div class="metrics" aria-label="今日学习概况">'+metric('今日已练',daily.length+' 题','violet','pencil')+metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</div>'+publicStudyShortcuts()+subjectGrid();
+  const resumable = [state.session,state.pausedPractice].filter(canResumePractice);
+  const continuation = resumable.length ? '<section class="home-resume" aria-labelledby="homeResumeTitle">'+
+    '<h2 class="group-title" id="homeResumeTitle">继续练习</h2><div class="home-resume-grid">'+resumable.map(session=>
+      resumeCard(practiceKind(session)==='mistakes' ? '继续错题复练' : '继续上次练习',session.label,session)
+    ).join('')+'</div></section>' : '';
+  return '<div class="home-page"><section class="hero"><img class="hero-art" src="workbook.webp" alt="" fetchpriority="high">'+
+    '<div class="hero-content"><h1>今天想练哪一科？</h1><p>每日 5 题，复练错题，也练新题。</p><div class="hero-actions">'+
+    startButton('daily','每日练习','primary','bolt')+
+    '<a class="btn secondary" href="#course">'+icon('book')+'按课练习</a>'+mixedLink()+
+    '</div></div></section>'+continuation+
+    '<div class="metrics" aria-label="今日学习概况">'+metric('今日已练',daily.length+' 题','violet','pencil')+
+    metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+
+    '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
+    subjectGrid()+publicStudyShortcuts()+'</div>';
 }
 function subjectPage(subject) {
   const level = state.difficulty;
@@ -421,14 +440,14 @@ function courseCards(items,title,done) {
 }
 
 function courseResume(courseSubject) {
-  const current = state.session;
-  if (!current?.key?.startsWith('course/') || endOfSession(current) || !isActiveSession(current)) return '';
+  const current = resumablePractice('practice');
+  if (!current?.key.startsWith('course/')) return '';
   const course = courseByKey.get(current.key.split('/')[1]);
   if (!course || course.term!==state.term || (courseSubject && courseSubject.id!==course.subjectId)) return '';
   return resumeCard('继续上次练习',current.label || course.title,current);
 }
 function resumeCard(title,label,session) {
-  return '<a class="row course-row practice-resume" href="#quiz"><div><h3>'+title+'</h3><p>'+
+  return '<a class="row course-row practice-resume" href="'+resumeHref(session)+'"><div><h3>'+title+'</h3><p>'+
     esc(label)+'</p></div><span class="crumb">第 '+(session.index+1)+' / '+session.ids.length+' 题</span></a>';
 }
 
@@ -478,8 +497,8 @@ function coursePage(subject, key) {
 function courseDetail(course,subject) {
   const done = correctQuestionIds();
   const pending = course.ids.filter(id=>!done.has(id)).length;
-  const current = state.session;
-  const canResume = current?.back===course.href && isActiveSession(current) && !endOfSession(current);
+  const current = resumablePractice('practice');
+  const canResume = current?.back===course.href;
   const unit = course.key.startsWith('unit-');
   const nextGroup = course.groups.find(group=>group.ids.some(id=>!done.has(id))) ?? course.groups[0];
   const printedLesson = course.textbook && lessonByTopic.get(course.key);
@@ -496,7 +515,7 @@ function courseDetail(course,subject) {
     '<div class="row topic-row"><div><h3>'+esc(group.title)+'</h3><p>'+courseProgress(group.ids,done)+'</p></div>'+
     startButton('course/'+course.key+'/'+group.key,'做这组','secondary')+'</div>').join('');
   const back = '<a class="crumb" href="#course/'+subject.id+'">返回'+subject.name+'课程目录</a>';
-  const actions = (canResume ? '<a class="btn primary" href="#quiz">继续'+(unit?'本单元':'本课')+'练习</a>' :
+  const actions = (canResume ? '<a class="btn primary" href="'+resumeHref(current)+'">继续'+(unit?'本单元':'本课')+'练习</a>' :
     startButton('course/'+course.key+'/'+nextGroup.key,'开始练习 · '+nextGroup.title,'primary','pencil'))+
     (course.groups.length>1 && pending ? startButton('course/'+course.key+'/remaining','未答对的题 · '+pending+' 题','secondary') : '')+
     (course.shortAnswers?.some(task=>task.draftKey) ? '<button type="button" class="btn secondary" data-short-answer-jump>写材料简答</button>' : '');
@@ -770,9 +789,8 @@ function correctedMistakes() {
   return new Map([...corrected].reverse().filter(([id])=>isActiveQuestion(id) && !state.mistakes[id]));
 }
 function mistakePage(subject, correctedView = false) {
-  const current = state.session;
-  const canResume = isActiveSession(current) && !endOfSession(current) && isMistakePractice(current.key) &&
-    (!subject || current.ids.every(id=>questionById.get(id).subject===subject.id));
+  const current = resumablePractice('mistakes');
+  const canResume = current && (!subject || current.ids.every(id=>questionById.get(id).subject===subject.id));
   const resume = canResume ? resumeCard('继续错题复练',current.label,current) : '';
   const pendingIds = mistakeIds();
   const corrected = correctedMistakes();
@@ -781,7 +799,7 @@ function mistakePage(subject, correctedView = false) {
   const pendingInScope = pendingIds.filter(inScope);
   const correctedIds = [...corrected.keys()];
   const correctedInScope = correctedIds.filter(inScope);
-  const statuses = '<nav class="record-filter" aria-label="按订正状态筛选">'+
+  const statuses = '<nav class="record-filter mistake-status" aria-label="按订正状态筛选">'+
     [[false,'待复练',pendingInScope.length],[true,'已订正',correctedInScope.length]].map(([isCorrected,name,count])=>
       '<a class="btn secondary" '+(isCorrected===correctedView?'aria-current="true" ':'')+'href="'+mistakesHref(subjectId,isCorrected)+'">'+name+' '+count+'</a>'
     ).join('')+'</nav>';
@@ -795,16 +813,17 @@ function mistakePage(subject, correctedView = false) {
   const filters = [['','全部',allIds.length],...activeSubjects
     .filter(item=>counts.has(item.id) || item.id===subjectId)
     .map(item=>[item.id,item.name,counts.get(item.id) ?? 0])];
-  const tabs = '<nav class="record-filter" aria-label="按学科筛选错题">'+filters.map(([id,name,count])=>
+  const tabs = '<nav class="record-filter mistake-subjects" aria-label="按学科筛选错题">'+filters.map(([id,name,count])=>
     '<a class="btn secondary" '+(id===subjectId?'aria-current="true" ':'')+'href="'+mistakesHref(id,correctedView)+'">'+esc(name)+' '+count+'</a>'
   ).join('')+'</nav>';
-  const heading = pageHead('错题本','答错的题进入待复练，答对后归入已订正。',homeLink)+resume+statuses+tabs;
+  const heading = '<div class="mistake-page">'+pageHead('错题本','答错的题进入待复练，答对后归入已订正。',homeLink)+resume+
+    '<div class="mistake-filters">'+statuses+tabs+'</div>';
   const ids = correctedView ? correctedInScope : orderMistakes(pendingInScope);
   if (!ids.length) {
     if (correctedView) {
-      return heading+'<div class="empty"><h2>'+(subject ? '这科暂无已订正错题' : '还没有已订正的错题')+'</h2><p>复练答对后，可以在这里找到这道题。</p><a class="btn primary" href="'+mistakesHref(subjectId)+'">查看待复练</a></div>';
+      return heading+'<div class="empty"><h2>'+(subject ? '这科暂无已订正错题' : '还没有已订正的错题')+'</h2><p>复练答对后，可以在这里找到这道题。</p><a class="btn primary" href="'+mistakesHref(subjectId)+'">查看待复练</a></div></div>';
     }
-    return heading+empty(subject ? '这科暂无待复练错题' : '还没有待复练的错题','开始练习后，可以回到这里复习。','notebook');
+    return heading+empty(subject ? '这科暂无待复练错题' : '还没有待复练的错题','开始练习后，可以回到这里复习。','notebook')+'</div>';
   }
   const key = subjectId ? 'mistakes/'+subjectId : 'mistakes';
   const repeatedCount = correctedView ? 0 : Math.min(repeatedMistakes(ids).length,recentMistakeLimit);
@@ -819,11 +838,11 @@ function mistakePage(subject, correctedView = false) {
     const question = questionById.get(id);
     const topic = topicByKey.get(question.topic);
     const status = correctedView ? '最近答对于 '+esc(corrected.get(id)) : '已错 '+state.mistakes[id].count+' 次';
-    return '<article class="row"><div><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · '+status+'</p></div>'+
+    return '<article class="row mistake-row"><div><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · '+status+'</p></div>'+
       startButton('one/'+id,'重做这题','secondary','',href)+'</article>';
   }).join('');
-  return heading+'<div class="section-head"><h2>'+(correctedView?'已订正':'待复练')+' · '+ids.length+' 题</h2><div class="saved-actions">'+actions+
-    '</div></div><div class="topic-list">'+rows+'</div>';
+  return heading+'<div class="section-head mistake-heading"><h2>'+(correctedView?'已订正':'待复练')+' · '+ids.length+' 题</h2><div class="saved-actions">'+actions+
+    '</div></div><div class="topic-list">'+rows+'</div></div>';
 }
 function favoriteButton(id) {
   const selected = state.favorites.includes(id);
@@ -1149,15 +1168,13 @@ function start(key, backTarget) {
   const questionSubject = kind==='one' ? questionById.get(id)?.subject : undefined;
   const allowedMistakeBack = [mistakesHref(questionSubject),mistakesHref(questionSubject,true),mistakesHref('',true)];
   const singleMistakeBack = allowedMistakeBack.includes(backTarget) ? backTarget : '#mistakes';
-  const current = state.session;
+  const current = kind==='session-mistakes' ? state.session : resumablePractice(isMistakePractice(key) ? 'mistakes' : 'practice');
   const dailyDate = kind==='daily' ? dateKey() : null;
   const currentDailyTerm = current?.dailyTerm ?? topicByKey.get(questionById.get(current?.ids[0])?.topic)?.term;
   const sameDaily = !dailyDate || (currentDailyTerm===state.term && (current.dailyDate ?? dailyDate)===dailyDate);
-  if (current?.key===key && sameDaily && isActiveSession(current) && !endOfSession(current)) {
-    if (kind==='one' && current.back!==singleMistakeBack) {
-      current.back = singleMistakeBack;
-      save();
-    }
+  if (current?.key===key && sameDaily && canResumePractice(current)) {
+    if (kind==='one') current.back = singleMistakeBack;
+    activatePractice(current);
     location.hash = 'quiz';
     return;
   }
@@ -1267,9 +1284,8 @@ function start(key, backTarget) {
     label = '错题复练'; back = singleMistakeBack;
   } else return;
   if (!ids.length || !ids.every(isActiveQuestion)) return;
-  state.session = {key, ids, label, back, index:0, answers:[], selected:'',
-    ...(worksheet ? {worksheet} : {}), ...(dailyDate ? {dailyDate,dailyTerm:state.term} : {})};
-  save();
+  activatePractice({key, ids, label, back, index:0, answers:[], selected:'',
+    ...(worksheet ? {worksheet} : {}), ...(dailyDate ? {dailyDate,dailyTerm:state.term} : {})});
   if (location.hash === '#quiz') render(true);
   else location.hash = 'quiz';
 }
@@ -1570,6 +1586,11 @@ function quizPage() {
 function render(moveFocus = false) {
   for (const audio of app.querySelectorAll?.('audio[data-listening-player]') ?? []) saveListeningPosition(audio,true);
   const [page,subjectId,courseKey,recordPageNumber] = location.hash.slice(1).split('/');
+  if (page==='quiz' && ['mistakes','practice'].includes(subjectId)) {
+    const session = resumablePractice(subjectId);
+    if (session && session!==state.session) activatePractice(session);
+    history.replaceState(null,'','#quiz');
+  }
   const subject = activeSubjectById.get(subjectId);
   const quizNav = ({'#home':'home','#mistakes':'mistakes','#stats':'stats','#favorites':'favorites'})[state.session?.back?.split('/')[0]] ?? 'bank';
   const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',mixed:'bank',difficulty:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
