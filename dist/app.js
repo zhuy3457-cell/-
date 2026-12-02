@@ -395,7 +395,52 @@ function home() {
     '<div class="metrics" aria-label="今日学习概况">'+metric('今日已练',daily.length+' 题','violet','pencil')+
     metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+
     '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
+    '<a class="pack-entry midterm-entry" href="#midterms"><span class="subject-icon violet">'+icon('notebook')+
+    '</span><span><strong>各市期中卷</strong><small>2026 年秋 · 七年级上册 · '+midtermCities.size+
+    ' 个设区市</small></span><span class="pack-entry-label">查看目录</span></a>'+
     subjectGrid()+publicStudyShortcuts()+'</div>';
+}
+function midtermDirectory(city, subject, filterQuery = '') {
+  const selectedCity = midtermCities.has(city) ? city : 'all';
+  const subjects = new Set(midtermSources.map(([,id])=>id));
+  const selectedSubject = subjects.has(subject) ? subject : 'all';
+  const params = new URLSearchParams(filterQuery);
+  const keyword = (params.get('q') || '').trim();
+  const words = keyword.toLowerCase().split(/\s+/).filter(Boolean);
+  const format = midtermFormats.has(params.get('format')) ? params.get('format') : 'all';
+  const answerOptions = new Map([['all','全部情况'],['included','标有答案或解析'],['none','无答案'],['unknown','答案待核']]);
+  const answerStatus = answerOptions.has(params.get('answer')) ? params.get('answer') : 'all';
+  const entries = midtermSources.filter(([area,kind,title,answer,sourceFormat])=>{
+    const searchable = [midtermCities.get(area),activeSubjectById.get(kind).name,kind==='civics'?'道法 政治':'',title].join(' ').toLowerCase();
+    const status = answer==='无答案' ? 'none' : /含答案|含解析|有参考答案/.test(answer) ? 'included' : 'unknown';
+    return (selectedCity==='all' || selectedCity===area) && (selectedSubject==='all' || selectedSubject===kind) &&
+      (format==='all' || format===sourceFormat) && (answerStatus==='all' || answerStatus===status) &&
+      words.every(word=>searchable.includes(word));
+  });
+  const options = (items,selected) => items.map(([id,name])=>
+    '<option value="'+id+'"'+(id===selected?' selected':'')+'>'+esc(name)+'</option>').join('');
+  const cityOptions = options([['all','全部城市'],...midtermCities],selectedCity);
+  const subjectOptions = options([['all','全部学科'],...activeSubjects.filter(({id})=>subjects.has(id)).map(({id,name})=>[id,name])],selectedSubject);
+  const formatOptions = options([['all','全部来源'],...Array.from(midtermFormats,([id,{name}])=>[id,name])],format);
+  const rows = entries.map(([area,kind,title,answer,sourceFormat,access,url])=>{
+    const {action} = midtermFormats.get(sourceFormat);
+    return '<article class="row midterm-row"><div><p>'+esc(midtermCities.get(area))+' · '+esc(activeSubjectById.get(kind).name)+
+      '</p><h3>'+esc(title)+'</h3><p class="midterm-meta"><span>'+esc(answer)+'</span>'+
+      (access ? '<span>'+esc(access)+'</span>' : '')+'</p></div>'+
+      '<a class="btn secondary" aria-label="'+esc(action+' · '+title+' · '+activeSubjectById.get(kind).name)+'" href="'+esc(url)+'" target="_blank" rel="noopener">'+action+'</a></article>';
+  }).join('');
+  const filtered = !!keyword || [selectedCity,selectedSubject,format,answerStatus].some(value=>value!=='all');
+  return '<section class="midterm-page">'+pageHead('各市期中卷','2026 年秋 · 江苏七年级上册。答案和获取方式按来源页标注。',homeLink)+
+    '<form id="midtermFilter" class="midterm-filters" role="search" aria-label="查找期中卷">'+
+    '<label class="midterm-keyword">学校、区县或关键词<input type="search" name="keyword" value="'+esc(keyword)+'" placeholder="试试“清江浦”或“赣榆 历史”" enterkeyhint="search"></label>'+
+    '<div class="mix-fields midterm-selects"><label>城市<select name="city">'+cityOptions+'</select></label>'+
+    '<label>学科<select name="subject">'+subjectOptions+'</select></label>'+
+    '<label>来源类型<select name="format">'+formatOptions+'</select></label>'+
+    '<label>答案情况<select name="answer">'+options([...answerOptions],answerStatus)+'</select></label></div>'+
+    '<button type="submit" class="btn primary">'+icon('search')+'查找试卷</button></form>'+
+    '<div class="section-head"><h2>试卷来源 · '+entries.length+' 条</h2>'+
+    (filtered ? '<a class="crumb" href="#midterms">清除筛选</a>' : '')+
+    '</div>'+(rows ? '<div class="topic-list">'+rows+'</div>' : '<div class="empty"><h3>没有匹配的试卷来源</h3><p>试试更短的学校或区县名称，或放宽筛选条件。</p></div>')+'</section>';
 }
 function subjectPage(subject) {
   const level = state.difficulty;
@@ -1579,13 +1624,21 @@ function quizPage() {
     : '<input class="answer-input" id="answerInput" aria-label="填写答案" placeholder="整数、小数或分数（如 1/2）" autocomplete="off" maxlength="32" value="'+esc(value)+'" '+(submitted?'disabled':'')+'>';
   const locateBlank = materialBlankMarker(q)
     ? '<button type="button" class="btn secondary reading-locate" data-locate-blank>定位第 '+q.materialBlank+' 空</button>' : '';
-  const comparison = submitted && q.steps ? stepReview(q,submitted) : submitted && q.blanks ? dictationReview(q,submitted) : '<p><b>正确答案</b>　'+esc(q.correct)+'</p>';
-  const feedback = submitted ? '<div class="feedback '+(submitted.ok?'good':'bad')+'" id="feedback" tabindex="-1"><strong>'+(submitted.ok?'答对了！':'答错了，已加入错题本')+'</strong>'+comparison+answerExplanation(q)+lessonLink(q.topic,'crumb feedback-lesson')+'</div>' : '';
-  return '<section class="quiz">'+back+'<div class="quiz-meta"><span>'+esc(s.label)+'</span><span>第 '+(s.index+1)+' / '+s.ids.length+' 题</span></div><div class="track" role="progressbar" aria-label="练习进度" aria-valuenow="'+(s.index+(submitted?1:0))+'" aria-valuemax="'+s.ids.length+'"><div style="width:'+100*(s.index+(submitted?1:0))/s.ids.length+'%"></div></div><form class="question" id="questionForm"><div class="quiz-chips"><span class="chip">'+topic.subject.name+' · '+topic.term+'册 · '+(q.steps?'分步填空':q.blanks?'默写填空':q.options?'单选题':'填空题')+'</span><span class="chip level-'+level+'">'+difficultyName(level)+'</span>'+(stage?'<span class="chip">'+esc(stage)+'</span>':'')+'</div>'+readingMaterial(q,expanded,block)+'<h1>'+esc(prompt)+'</h1>'+locateBlank+options+feedback+'<div class="actions quiz-actions">'+favoriteButton(q.id)+(submitted?'<button type="button" class="btn primary" id="nextQuestion">'+(s.index+1===s.ids.length?'查看结果':'下一题')+'</button>':'<button type="submit" class="btn primary" id="submitAnswer" '+(q.steps || q.blanks || value?'':'disabled')+'>提交答案</button>')+'</div></form></section>';
+  const comparison = submitted ? q.steps ? stepReview(q,submitted) : q.blanks ? dictationReview(q,submitted)
+    : (submitted.ok ? '' : '<p><b>你的答案</b>　'+esc(submitted.raw)+'</p>')+
+      '<p><b>正确答案</b>　'+esc(q.correct)+'</p>' : '';
+  const feedback = submitted ? '<section class="feedback '+(submitted.ok?'good':'bad')+'" id="feedback" aria-labelledby="feedbackTitle" tabindex="-1">'+
+    '<h2 id="feedbackTitle">'+(submitted.ok?'答对了':'答错了，已加入错题本')+'</h2>'+comparison+answerExplanation(q)+
+    lessonLink(q.topic,'crumb feedback-lesson')+'</section>' : '';
+  const submitButton = submitted
+    ? '<button type="button" class="btn primary" id="nextQuestion">'+(s.index+1===s.ids.length?'查看结果':'下一题')+'</button>'
+    : '<button type="submit" class="btn primary" id="submitAnswer" '+(q.steps || q.blanks || value?'':'disabled')+'>提交答案</button>';
+  return '<section class="quiz">'+back+'<div class="quiz-meta"><span>'+esc(s.label)+'</span><span>第 '+(s.index+1)+' / '+s.ids.length+' 题</span></div><div class="track" role="progressbar" aria-label="练习进度" aria-valuenow="'+(s.index+(submitted?1:0))+'" aria-valuemax="'+s.ids.length+'"><div style="width:'+100*(s.index+(submitted?1:0))/s.ids.length+'%"></div></div><form class="question" id="questionForm"><div class="quiz-chips"><span class="chip">'+topic.subject.name+' · '+topic.term+'册 · '+(q.steps?'分步填空':q.blanks?'默写填空':q.options?'单选题':'填空题')+'</span><span class="chip level-'+level+'">'+difficultyName(level)+'</span>'+(stage?'<span class="chip">'+esc(stage)+'</span>':'')+'</div>'+readingMaterial(q,expanded,block)+'<h1>'+esc(prompt)+'</h1>'+locateBlank+options+feedback+'<div class="actions quiz-actions" role="group" aria-label="答题操作">'+favoriteButton(q.id)+submitButton+'</div></form></section>';
 }
 function render(moveFocus = false) {
   for (const audio of app.querySelectorAll?.('audio[data-listening-player]') ?? []) saveListeningPosition(audio,true);
-  const [page,subjectId,courseKey,recordPageNumber] = location.hash.slice(1).split('/');
+  const [path,filterQuery] = location.hash.slice(1).split('?');
+  const [page,subjectId,courseKey,recordPageNumber] = path.split('/');
   if (page==='quiz' && ['mistakes','practice'].includes(subjectId)) {
     const session = resumablePractice(subjectId);
     if (session && session!==state.session) activatePractice(session);
@@ -1601,6 +1654,7 @@ function render(moveFocus = false) {
   document.querySelector('#mistakeBadge').textContent = mistakeIds().length || '';
   if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+courseEntry()+subjectGrid();
   else if (page==='mixed') app.innerHTML = mixedPage(subject);
+  else if (page==='midterms') app.innerHTML = midtermDirectory(subjectId,courseKey,filterQuery);
   else if (page==='difficulty') app.innerHTML = difficultyPage();
   else if (page==='advanced') app.innerHTML = advancedPage(subject);
   else if (reviewCollections.has(page)) {
@@ -1798,6 +1852,18 @@ app.addEventListener('change',async event=>{
   document.querySelector('#mixDescription').textContent = description;
 });
 app.addEventListener('submit',event=>{
+  if (event.target.id==='midtermFilter') {
+    event.preventDefault();
+    const {city,subject,keyword,format,answer} = event.target.elements;
+    const scope = city.value==='all' && subject.value==='all' ? '' : '/'+city.value+'/'+subject.value;
+    const params = new URLSearchParams();
+    if (keyword.value.trim()) params.set('q',keyword.value.trim());
+    if (format.value!=='all') params.set('format',format.value);
+    if (answer.value!=='all') params.set('answer',answer.value);
+    const query = params.toString();
+    location.hash = 'midterms'+scope+(query?'?'+query:'');
+    return;
+  }
   if (event.target.id==='mixedForm') {
     event.preventDefault();
     const {subject,term,count,difficulty} = event.target.elements;

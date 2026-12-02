@@ -22,7 +22,7 @@ function browser(fetch, saved = new Map()) {
   const context = vm.createContext({
     document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:searchNodes.get(selector)??node,getElementById:()=>null},
     window:{addEventListener(){}},location:{hash:'#home',protocol:fetch?'https:':'file:'},
-    crypto:webcrypto,fetch,
+    crypto:webcrypto,fetch,URLSearchParams,
     localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)}
   });
   context.history = {replaceState(_state,_title,hash){context.location.hash=hash;}};
@@ -613,3 +613,33 @@ assert.deepEqual(blankActions,['focus','center']);
 readingPractice.run('start("course/english-classroom-pages-3-4/english-classroom-pages-3-4-read")');
 assert.doesNotMatch(readingPractice.run('quizPage()'),/data-locate-blank/);
 console.log('英语填空当前空格高亮、展开定位和连续题材料状态已验证。');
+
+const midterms = browser();
+assert.match(midterms.run('home()'),/href="#midterms".*各市期中卷.*13 个设区市/s);
+assert.equal(midterms.run('new Set(midtermSources.map(([city])=>city)).size'),13);
+assert.equal(midterms.run('new Set(midtermSources.map(([,subject])=>subject)).size'),7);
+const huaianExam = midterms.run('location.hash="#midterms/huaian/math"; render(); app.innerHTML;');
+assert.match(huaianExam,/试卷来源 · 1 条.*清江浦中学.*完整 PDF 为 VIP/s);
+assert.doesNotMatch(huaianExam,/侨谊实验中学/);
+assert.match(midterms.run('midtermDirectory("nanjing","biology")'),/没有匹配的试卷来源/);
+assert.match(midterms.run('midtermDirectory("<script>","unknown")'),/试卷来源 · 34 条/);
+function searchMidterms(criteria = {}) {
+  const fields = {city:'all',subject:'all',keyword:'',format:'all',answer:'all',...criteria};
+  const elements = Object.fromEntries(Object.entries(fields).map(([key,value])=>[key,{value}]));
+  midterms.handlers.get('submit')({preventDefault(){},target:{id:'midtermFilter',elements}});
+  return midterms.run('location.hash="#"+location.hash; render(); app.innerHTML;');
+}
+assert.match(searchMidterms({city:'suqian',subject:'biology'}),/试卷来源 · 1 条.*沭阳县.*无答案/s);
+assert.equal(midterms.run('location.hash'),'#midterms/suqian/biology');
+const matches = searchMidterms({keyword:'  赣榆 历史 ',format:'directory',answer:'included'});
+assert.match(matches,/value="赣榆 历史".*试卷来源 · 1 条.*连云港 · 历史.*打开目录/s);
+assert.doesNotMatch(matches,/href="https:\/\/max\.book118/);
+assert.match(searchMidterms({keyword:'清江浦',format:'preview'}),/试卷来源 · 1 条.*预览试题/s);
+assert.match(searchMidterms({city:'taizhou',format:'paper',answer:'none'}),/试卷来源 · 1 条.*靖江市滨江学校.*查看单卷/s);
+assert.match(searchMidterms({city:'suzhou',answer:'unknown'}),/试卷来源 · 1 条.*答案待核/s);
+assert.match(searchMidterms({city:'nanjing',subject:'english',answer:'included'}),/汇总页称有参考答案/);
+const emptySearch = searchMidterms({keyword:'<img>/#?&',answer:'included'});
+assert.match(emptySearch,/value="&lt;img&gt;\/#\?&amp;".*试卷来源 · 0 条.*清除筛选/s);
+assert.match(searchMidterms(),/试卷来源 · 34 条/);
+assert.equal(midterms.run('location.hash'),'#midterms');
+console.log('期中卷目录验证通过：13 市、七门学科、关键词与组合筛选、来源标注、链接还原和清除。');
