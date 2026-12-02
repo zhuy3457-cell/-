@@ -397,50 +397,46 @@ function home() {
     '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
     '<a class="pack-entry midterm-entry" href="#midterms"><span class="subject-icon violet">'+icon('notebook')+
     '</span><span><strong>各市期中卷</strong><small>2026 年秋 · 七年级上册 · '+midtermCities.size+
-    ' 个设区市</small></span><span class="pack-entry-label">查看目录</span></a>'+
+    ' 市期中选题 · 在线作答</small></span><span class="pack-entry-label">选卷练习</span></a>'+
     subjectGrid()+publicStudyShortcuts()+'</div>';
 }
 function midtermDirectory(city, subject, filterQuery = '') {
   const selectedCity = midtermCities.has(city) ? city : 'all';
-  const subjects = new Set(midtermSources.map(([,id])=>id));
-  const selectedSubject = subjects.has(subject) ? subject : 'all';
-  const params = new URLSearchParams(filterQuery);
-  const keyword = (params.get('q') || '').trim();
+  const selectedSubject = activeSubjectById.has(subject) ? subject : 'all';
+  const keyword = (new URLSearchParams(filterQuery).get('q') || '').trim();
   const words = keyword.toLowerCase().split(/\s+/).filter(Boolean);
-  const format = midtermFormats.has(params.get('format')) ? params.get('format') : 'all';
-  const answerOptions = new Map([['all','全部情况'],['included','标有答案或解析'],['none','无答案'],['unknown','答案待核']]);
-  const answerStatus = answerOptions.has(params.get('answer')) ? params.get('answer') : 'all';
-  const entries = midtermSources.filter(([area,kind,title,answer,sourceFormat])=>{
-    const searchable = [midtermCities.get(area),activeSubjectById.get(kind).name,kind==='civics'?'道法 政治':'',title].join(' ').toLowerCase();
-    const status = answer==='无答案' ? 'none' : /含答案|含解析|有参考答案/.test(answer) ? 'included' : 'unknown';
-    return (selectedCity==='all' || selectedCity===area) && (selectedSubject==='all' || selectedSubject===kind) &&
-      (format==='all' || format===sourceFormat) && (answerStatus==='all' || answerStatus===status) &&
-      words.every(word=>searchable.includes(word));
+  const entries = [...midtermPapers.values()].filter(paper=>{
+    const searchText = [midtermCities.get(paper.city),activeSubjectById.get(paper.subject).name,paper.title,
+      paper.subject==='civics' ? '道法 政治' : '',paper.uploaded?'我的课堂卷':'期中'].join(' ').toLowerCase();
+    return (selectedCity==='all' || selectedCity===paper.city) && (selectedSubject==='all' || selectedSubject===paper.subject) &&
+      words.every(word=>searchText.includes(word));
   });
   const options = (items,selected) => items.map(([id,name])=>
     '<option value="'+id+'"'+(id===selected?' selected':'')+'>'+esc(name)+'</option>').join('');
-  const cityOptions = options([['all','全部城市'],...midtermCities],selectedCity);
-  const subjectOptions = options([['all','全部学科'],...activeSubjects.filter(({id})=>subjects.has(id)).map(({id,name})=>[id,name])],selectedSubject);
-  const formatOptions = options([['all','全部来源'],...Array.from(midtermFormats,([id,{name}])=>[id,name])],format);
-  const rows = entries.map(([area,kind,title,answer,sourceFormat,access,url])=>{
-    const {action} = midtermFormats.get(sourceFormat);
-    return '<article class="row midterm-row"><div><p>'+esc(midtermCities.get(area))+' · '+esc(activeSubjectById.get(kind).name)+
-      '</p><h3>'+esc(title)+'</h3><p class="midterm-meta"><span>'+esc(answer)+'</span>'+
-      (access ? '<span>'+esc(access)+'</span>' : '')+'</p></div>'+
-      '<a class="btn secondary" aria-label="'+esc(action+' · '+title+' · '+activeSubjectById.get(kind).name)+'" href="'+esc(url)+'" target="_blank" rel="noopener">'+action+'</a></article>';
+  const subjects = new Set([...midtermPapers.values()].map(paper=>paper.subject));
+  const resume = resumablePractice('practice');
+  const rows = papers => papers.map(paper=>{
+    const key = 'paper/'+paper.key;
+    const continuing = resume?.key===key;
+    const subtitle = midtermCities.get(paper.city)+' · '+activeSubjectById.get(paper.subject).name;
+    const action = continuing ? '继续答题' : '开始答题';
+    return '<article class="row midterm-row"><div><p>'+esc(subtitle)+'</p><h3>'+esc(paper.title)+'</h3><p>'+
+      paper.ids.length+' 道练习 · '+esc(paper.range)+(continuing?' · 已答 '+resume.answers.length+' 道':'')+'</p></div>'+
+      startButton(key,action,'primary')+'</article>';
   }).join('');
-  const filtered = !!keyword || [selectedCity,selectedSubject,format,answerStatus].some(value=>value!=='all');
-  return '<section class="midterm-page">'+pageHead('各市期中卷','2026 年秋 · 江苏七年级上册。答案和获取方式按来源页标注。',homeLink)+
+  const cityPapers = entries.filter(paper=>!paper.uploaded);
+  const ownPapers = entries.filter(paper=>paper.uploaded);
+  const filtered = !!keyword || selectedCity!=='all' || selectedSubject!=='all';
+  return '<section class="midterm-page">'+pageHead('各市期中卷','2026 年秋 · 江苏七上。市卷按已核对的原题号改编，每题可提交并查看解析。',homeLink)+
     '<form id="midtermFilter" class="midterm-filters" role="search" aria-label="查找期中卷">'+
-    '<label class="midterm-keyword">学校、区县或关键词<input type="search" name="keyword" value="'+esc(keyword)+'" placeholder="试试“清江浦”或“赣榆 历史”" enterkeyhint="search"></label>'+
-    '<div class="mix-fields midterm-selects"><label>城市<select name="city">'+cityOptions+'</select></label>'+
-    '<label>学科<select name="subject">'+subjectOptions+'</select></label>'+
-    '<label>来源类型<select name="format">'+formatOptions+'</select></label>'+
-    '<label>答案情况<select name="answer">'+options([...answerOptions],answerStatus)+'</select></label></div>'+
-    '<button type="submit" class="btn primary">'+icon('search')+'查找试卷</button></form>'+
-    '<div class="section-head"><h2>试卷来源 · '+entries.length+' 条</h2>'+
-    (filtered ? '<a class="crumb" href="#midterms">清除筛选</a>' : '')+
-    '</div>'+(rows ? '<div class="topic-list">'+rows+'</div>' : '<div class="empty"><h3>没有匹配的试卷来源</h3><p>试试更短的学校或区县名称，或放宽筛选条件。</p></div>')+'</section>';
+    '<label class="midterm-keyword">学校、区县或关键词<input type="search" name="keyword" value="'+esc(keyword)+'" placeholder="例如：清江浦、亭湖 地理" enterkeyhint="search"></label>'+
+    '<div class="mix-fields midterm-selects"><label>城市<select name="city">'+options([['all','全部城市'],...midtermCities],selectedCity)+'</select></label>'+
+    '<label>学科<select name="subject">'+options([['all','全部学科'],...activeSubjects.filter(s=>subjects.has(s.id)).map(s=>[s.id,s.name])],selectedSubject)+'</select></label></div>'+
+    '<button type="submit" class="btn secondary">'+icon('search')+'查找试卷</button></form>'+
+    '<div class="section-head"><h2>市卷选题 · '+cityPapers.length+' 组</h2>'+
+    (filtered ? '<a class="crumb" href="#midterms">清除筛选</a>' : '')+'</div>'+
+    (cityPapers.length ? '<div class="topic-list">'+rows(cityPapers)+'</div>' : '<div class="empty"><p>当前条件下还没有已录入的市卷选题。</p></div>')+
+    (ownPapers.length ? '<div class="section-head midterm-classroom"><h2>我的课堂卷与学案 · '+ownPapers.length+' 组</h2></div><div class="topic-list">'+rows(ownPapers)+'</div>' : '')+'</section>';
 }
 function subjectPage(subject) {
   const level = state.difficulty;
@@ -1223,7 +1219,18 @@ function start(key, backTarget) {
     location.hash = 'quiz';
     return;
   }
-  if (kind === 'mixed') {
+  if (kind === 'paper') {
+    const paper = midtermPapers.get(id);
+    if (!paper) return;
+    state.term = '上';
+    ids = paper.ids;
+    label = paper.title;
+    const origin = backTarget || location.hash;
+    const [path,query] = origin.split('?');
+    const validPath = /^#midterms(?:\/[a-z]+\/[a-z]+)?$/.test(path);
+    const filters = validPath ? new URLSearchParams(query).toString() : '';
+    back = validPath ? path+(filters?'?'+filters:'') : '#midterms';
+  } else if (kind === 'mixed') {
     if (!enabledStudyTerms.includes(term)) return;
     if (id!=='all' && !activeSubjectById.has(id)) return;
     const level = cleanLevel(difficulty);
@@ -1578,7 +1585,7 @@ function quizPage() {
   const s = state.session;
   if (!isActiveSession(s)) return empty('选择一组练习','可以按学科与知识点开始练习。','pencil');
   const reviewBack = reviewCollections.get(s.back.slice(1).split('/')[0]);
-  const backLabel = reviewBack?.returnLabel ?? (s.back.startsWith('#mixed') ? '组卷设置' : s.back.startsWith('#learn/') ? '讲解'
+  const backLabel = reviewBack?.returnLabel ?? (s.back.startsWith('#midterms') ? '各市期中卷' : s.back.startsWith('#mixed') ? '组卷设置' : s.back.startsWith('#learn/') ? '讲解'
     : s.back.startsWith('#course/') ? '本课练习' : s.back.startsWith('#advanced') ? '综合提升' : s.back.startsWith('#packs') ? '专项题组' : ({'#mistakes':'错题本','#home':'首页','#stats':'学习记录','#favorites':'题目收藏'}[s.back.split('/')[0]] ?? '学科'));
   const back = '<a class="crumb" href="'+s.back+'">返回'+backLabel+'</a>';
   const paper = worksheetItems(s);
@@ -1639,6 +1646,11 @@ function render(moveFocus = false) {
   for (const audio of app.querySelectorAll?.('audio[data-listening-player]') ?? []) saveListeningPosition(audio,true);
   const [path,filterQuery] = location.hash.slice(1).split('?');
   const [page,subjectId,courseKey,recordPageNumber] = path.split('/');
+  if (page==='paper' && midtermPapers.has(subjectId)) {
+    history.replaceState(null,'','#midterms');
+    start('paper/'+subjectId);
+    return;
+  }
   if (page==='quiz' && ['mistakes','practice'].includes(subjectId)) {
     const session = resumablePractice(subjectId);
     if (session && session!==state.session) activatePractice(session);
@@ -1854,12 +1866,10 @@ app.addEventListener('change',async event=>{
 app.addEventListener('submit',event=>{
   if (event.target.id==='midtermFilter') {
     event.preventDefault();
-    const {city,subject,keyword,format,answer} = event.target.elements;
+    const {city,subject,keyword} = event.target.elements;
     const scope = city.value==='all' && subject.value==='all' ? '' : '/'+city.value+'/'+subject.value;
     const params = new URLSearchParams();
     if (keyword.value.trim()) params.set('q',keyword.value.trim());
-    if (format.value!=='all') params.set('format',format.value);
-    if (answer.value!=='all') params.set('answer',answer.value);
     const query = params.toString();
     location.hash = 'midterms'+scope+(query?'?'+query:'');
     return;

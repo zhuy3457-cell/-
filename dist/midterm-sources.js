@@ -1,50 +1,146 @@
 const midtermCities = new Map([
-  ['huaian','淮安'], ['nanjing','南京'], ['suzhou','苏州'], ['wuxi','无锡'], ['changzhou','常州'],
-  ['xuzhou','徐州'], ['nantong','南通'], ['lianyungang','连云港'], ['yancheng','盐城'],
-  ['yangzhou','扬州'], ['zhenjiang','镇江'], ['taizhou','泰州'], ['suqian','宿迁']
+  ['huaian','淮安'],['nanjing','南京'],['suzhou','苏州'],['wuxi','无锡'],['changzhou','常州'],
+  ['xuzhou','徐州'],['nantong','南通'],['lianyungang','连云港'],['yancheng','盐城'],
+  ['yangzhou','扬州'],['zhenjiang','镇江'],['taizhou','泰州'],['suqian','宿迁']
 ]);
 
-const midtermFormats = new Map([
-  ['preview',{name:'题目预览',action:'预览试题'}],
-  ['paper',{name:'单卷详情',action:'查看单卷'}],
-  ['directory',{name:'来源目录',action:'打开目录'}]
-]);
+// 每条来源只登记已核到题号的选题；保留出处供校核。题干、选项及讲解按在线作答方式编写。
+const midtermPapers = (() => {
+  const papers = new Map();
+  const choose = (ref,prompt,options,index,explanation) => ({ref,prompt,options,correct:options[index],explanation});
+  const number = (ref,prompt,answer,explanation) => ({ref,prompt,correct:String(answer),explanation});
+  const write = (ref,prompt,blanks,explanation) => ({ref,prompt,blanks,correct:blanks.join(' / '),explanation});
+  const word = (ref,prompt,answer,explanation) => ({ref,prompt,steps:[{label:'填写答案',text:'english',answer}],correct:answer,explanation});
 
-// 城市、学科、标题、答案标注、来源类型、获取说明、网址。
-// 答案和获取方式按来源页面标注，原卷未逐页核验。
-const midtermSources = [
-  ['huaian','math','清江浦中学期中调研','含答案','preview','完整 PDF 为 VIP','https://max.book118.com/html/2026/1123/8014073003011000.shtm'],
-  ['nanjing','math','南京市第二十九中学','含答案','paper','下载需点券','https://www.szzx100.cn/Item/170207.aspx'],
-  ['nanjing','chinese','南京各区初一期中语文卷','汇总页称有参考答案','directory','','https://www.yeyulingfeng.com/a/1376911.html'],
-  ['nanjing','english','南京各区初一期中英语卷','汇总页称有参考答案','directory','','https://www.yeyulingfeng.com/a/1376911.html'],
-  ['suzhou','math','苏州市期中阳光测评','答案待核','paper','','https://szzx100.cn/Item/170264.aspx'],
-  ['suzhou','chinese','苏州市期中阳光测评','含答案','directory','','https://szzx100.cn/Category_48/Index.aspx'],
-  ['suzhou','history','吴中、吴江、相城区期中卷','含解析','directory','点券','https://szzx100.cn/Category_325/Index.aspx'],
-  ['wuxi','math','无锡市侨谊实验中学','含答案','preview','完整 PDF 为 VIP','https://max.book118.com/html/2026/1123/8014075003011000.shtm'],
-  ['wuxi','geography','宜兴市期中卷','含答案','directory','','https://www.21cnjy.com/city/jiangsu/index/'],
-  ['changzhou','math','钟楼区期中卷','含答案','directory','','https://www.21cnjy.com/city/jiangsu/ziliao/'],
-  ['changzhou','chinese','常州市实验初级中学','含解析','directory','小程序领取','https://shierxue.com/album/jiangsu.html'],
-  ['changzhou','civics','新北区圩塘中学','含解析','directory','小程序领取','https://shierxue.com/album/jiangsu.html'],
-  ['xuzhou','math','徐州市期中卷','含解析','paper','下载需点券','https://www.szzx100.cn/Item/170503.aspx'],
-  ['xuzhou','math','徐州市七校期中卷','含解析','paper','','https://www.szzx100.cn/Item/170504.aspx'],
-  ['xuzhou','history','新沂市期中卷','含答案','directory','扫描版','https://www.21cnjy.com/city/jiangsu/'],
-  ['nantong','english','通州区期中统考','含解析','paper','小程序领取','https://shierxue.com/p/108166.html'],
-  ['nantong','chinese','启东市期中卷','答案待核','preview','','https://www.ht88.com/downinfo/1037411.html'],
-  ['nantong','geography','启东市期中卷','含答案','directory','','https://www.21cnjy.com/city/jiangsu/index/'],
-  ['lianyungang','chinese','赣榆区期中卷','含答案','directory','','https://www.21cnjy.com/city/jiangsu/ziliao/'],
-  ['lianyungang','civics','赣榆区期中卷','含答案','directory','','https://www.21cnjy.com/city/jiangsu/ziliao/'],
-  ['lianyungang','history','赣榆区期中卷','含答案','directory','','https://www.21cnjy.com/city/jiangsu/'],
-  ['yancheng','math','东台市第二教育联盟','含解析','directory','点券','https://www.szzx100.cn/Category_67/Index.aspx'],
-  ['yancheng','biology','东台市第二教育联盟','含答案','directory','扫描版','https://tt.21cnjy.com/shengwu/2/10/'],
-  ['yangzhou','math','扬州中学树人教育集团','含解析','paper','下载需点券','https://www.szzx100.cn/Item/170506.aspx'],
-  ['yangzhou','english','广陵区期中卷','含答案','paper','','https://www.renrendoc.com/paper/541490835.html'],
-  ['zhenjiang','math','京口区市属学校','含解析','paper','下载需点券','https://www.szzx100.cn/Item/170508.aspx'],
-  ['zhenjiang','chinese','镇江市区期中卷','答案待核','preview','','https://www.ht88.com/downinfo/1036746.html'],
-  ['taizhou','geography','海陵区期中卷','含答案','directory','扫描版','https://www.21cnjy.com/city/jiangsu/index/'],
-  ['taizhou','biology','海陵区期中卷','含答案','directory','扫描版','https://www.21cnjy.com/city/jiangsu/ziliao/'],
-  ['taizhou','math','靖江市滨江学校','无答案','paper','扫描版','https://zy.21cnjy.com/27093660'],
-  ['suqian','chinese','宿豫区期中卷','答案待核','preview','','https://www.ht88.com/downinfo/1037294.html'],
-  ['suqian','civics','宿豫区期中卷','含答案','directory','','https://www.21cnjy.com/city/jiangsu/ziliao/'],
-  ['suqian','geography','沭阳县期中地理、生物合卷','无答案','directory','图片版','https://www.21cnjy.com/city/jiangsu/ziliao/'],
-  ['suqian','biology','沭阳县期中地理、生物合卷','无答案','directory','图片版','https://www.21cnjy.com/city/jiangsu/ziliao/']
-];
+  function exam(key,city,subject,title,range,url,items) {
+    const topic = 'mid26-'+key;
+    const questions = items.map(({ref,...item})=>({
+      ...item,id:topic+'-'+ref.normalize('NFKC').replace(/[^0-9]+/g,'-').replace(/-$/,''),
+      topic,subject,level:'standard',stage:'原卷第 '+ref+' 题 · 改编'
+    }));
+    subjects.find(entry=>entry.id===subject).topics.push({key:topic,term:'上',title,description:range,questions});
+    papers.set(key,{key,city,subject,title,range,url,ids:questions.map(q=>q.id)});
+  }
+  exam('qingjiangpu-math','huaian','math','清江浦中学期中调研','第 1、3 题',
+    'https://max.book118.com/html/2026/1123/8014073003011000.shtm',[
+    choose('1','从起点出发，规定向东记为正。位移记录是 −2 米，实际怎样走？',['向东 2 米','向西 2 米','向北 2 米','向南 2 米'],1,'负号表示与正方向相反，所以向西走。距离的大小是 2 米。'),
+    number('3','一次测验以全班平均 92 分为基准。成绩比平均分高记为正，记录为 +3 的同学实际得了多少分？',95,'基准分加上相对变化量，92＋3＝95（分）。')
+  ]);
+  exam('qiaoyi-math','wuxi','math','侨谊实验中学期中数学','第 1 题',
+    'https://max.book118.com/html/2026/1123/8014075003011000.shtm',[
+    choose('1','用 600 个同样长的时间单位来估计一名初一学生的年龄，选哪种单位最合适？',['小时','月','星期','分钟'],2,'一年约有 52 周，600 周约为 11.5 年。600 个月达 50 年，600 小时和 600 分钟又太短。')
+  ]);
+  exam('yixing-chinese','wuxi','chinese','宜兴市期中语文','第 1 题，选取 4 个小问',
+    'https://www.ht88.com/downinfo/1036873.html',[
+    write('1（1）','写出“安 shì、酝 niàng”中用拼音标出的两个字。',['适','酿'],'“安适”指安静舒适。“酝酿”的“酿”是酉字旁。'),
+    choose('1（2）','“粗犷”中的“犷”读什么？',['kuàng','guāng','guǎng','guàng'],2,'犷读 guǎng，注意与“旷”的读音区分。'),
+    choose('1（3）','在灯会上各个年龄的人都找到了适合自己的乐趣，用哪个成语概括最恰当？',['不约而同','各得其所','人山人海','呼朋引伴'],1,'“各得其所”强调每个人都得到了适合自己的位置、安排或乐趣。'),
+    choose('1（4）','“通过反复调整，使灯组更贴合游客的期待。”这句话的主要语病是什么？',['两面对一面','词义重复','成分残缺，缺主语','语序颠倒'],2,'“通过”和“使”一起使用时把主语遮住了，删去其中一个即可。')
+  ]);
+  exam('jiangbei-bio','nanjing','biology','江北新区期中生物','第 12–15 题',
+    'https://shierxue.com/p/107729.html',[
+    choose('12','反光镜式显微镜的视野太暗。哪种调节能让更多光线进入？',['小光圈、平面镜','大光圈、凹面镜','大光圈、平面镜','小光圈、凹面镜'],1,'增大光圈可增加通光量，凹面镜有聚光作用。'),
+    choose('13','在普通光学显微镜里看到小写字母 b。载玻片上的原字母是什么？',['p','d','b','q'],3,'把所见的 b 在纸面上旋转 180°，得到 q。'),
+    choose('14','洋葱表皮装片中出现了边缘粗黑的气泡。重新制作时，怎样盖盖玻片能减少气泡？',['水平放开，让它落下','先把水滴擦干','让一侧先碰到水滴，再慢慢放下','先按紧四角再加水'],2,'水沿着逐渐倾斜放下的盖玻片铺开，可以将空气从另一侧排出。'),
+    choose('15','在低倍镜下已找到目标，准备换高倍镜。转动转换器前应先做什么？',['把目标移到视野中央','升起镜筒到最高处','取走玻片','把光圈关到最小'],0,'换高倍镜后视野变小，先居中可以避免目标离开视野。')
+  ]);
+  exam('suzhou-chinese','suzhou','chinese','苏州市期中质量调研','第 1、2 题，按小问拆练',
+    'https://www.ht88.com/downinfo/1036692.html',[
+    write('1（1）','写出 yòu zhì 对应的词语，意思是思想或做法不成熟。',['幼稚'],'“幼”表示年纪小，“稚”也有幼小的意思。'),
+    write('1（2）','形容遇事镇定、不慌忙的词读 cóng róng，请写出来。',['从容'],'写“从容”，注意“容”的宝盖头。'),
+    choose('2（1）','“汲取经验”中的“汲”怎样读？',['jī','jí','xī','xí'],1,'汲读 jí，本义是从井里打水，引申为吸取。'),
+    choose('2（2）','读“金钥匙”时，末字通常读什么？',['chí','shì','shi（轻声）','cí'],2,'“匙”在“钥匙”中读轻声 shi，在“汤匙”中一般读 chí。')
+  ]);
+  exam('qinyeschool-math','changzhou','math','钟楼区勤业中学期中数学','第 2、8 题',
+    'https://shierxue.com/p/117120.html',[
+    choose('2','地铁运送 196.27 万人次。若单位改为“人次”，哪项是规范的科学记数法？',['1.9627 × 10⁴','1.9627 × 10⁵','1.9627 × 10⁶','19.627 × 10⁵'],2,'196.27 万＝1 962 700。首因数需在 1 至 10 之间，于是表示为 1.9627 × 10⁶。'),
+    choose('8','2035 年从一月到十二月的月码依次是 0、3、3、6、1、4、6、2、5、0、3、5。月码加日期后除以 7，余 0 表示星期日，余 1 表示星期一，依次类推。6 月 5 日是星期几？',['星期日','星期一','星期二','星期三'],2,'六月取第六个数 4，4＋5＝9，9 除以 7 余 2，所以是星期二。')
+  ]);
+  exam('changzhou-history','changzhou','history','常州市实验初级中学期中历史','第 2、5、16、17 题',
+    'https://shierxue.com/p/117129.html',[
+    choose('2','要研究北京人能否直立行走，哪种发现能提供最直接的身体结构证据？',['使用过的石片','腿骨化石','洞内的灰烬','动物牙齿'],1,'下肢骨骼的形态与运动方式直接相关。石器则主要用来了解劳动活动。'),
+    choose('5','多地新石器时代遗址各有区域特征，却都发现了相似的玉玦。这有助于理解中华文明起源的哪一特点？',['仅有一个源头','各区域毫无联系','多元一体','各区域同时建国'],2,'区域差异体现多元，相似器物反映交流联系，二者共同支持多元一体。'),
+    choose('16','研究西周时，把当时铸造、留存至今的青铜器克盉作为证据。它属于哪类史料？',['当代创作的小说','回忆录','后人转述','第一手实物史料'],3,'器物由西周人制作，保存了当时的工艺、形制或铭文等信息。'),
+    write('17','秦统一后，在地方普遍推行哪种管理制度？写出三个字。',['郡县制'],'中央任免郡县长官，从而加强对地方的直接管理。')
+  ]);
+  exam('xuzhou-chinese','xuzhou','chinese','徐州市期中语文','第 2、3 题，按考点拆练',
+    'https://www.ht88.com/downinfo/1036822.html',[
+    write('2（1）①','写出 yùn niàng 对应的词语，可用来形容想法渐渐形成。',['酝酿'],'两个字都从“酉”，词义和酿酒的过程有关。'),
+    write('2（1）②','写出 cháng yáng 对应的词语，指安闲自在地步行。',['徜徉'],'两字都有双人旁。注意“徜”右边是“尚”。'),
+    write('2（2）','“切忌不要浅尝辄止”要表达应深入学习。保留“切忌”，删去哪两个字？',['不要'],'“切忌”已经表示千万不要，再加“不要”会改变原意。'),
+    choose('3','问候朋友的父亲时，哪种称呼用得恰当？',['家父','令尊','小儿','鄙人'],1,'“令尊”尊称对方的父亲。“家父”是对别人提到自己父亲时的称呼。')
+  ]);
+  exam('qidong-chinese','nantong','chinese','启东市期中语文','第 5 题，选取 4 个小问',
+    'https://www.ht88.com/downinfo/1037411.html',[
+    write('5（1）','曹操《观沧海》中，“水何澹澹”之后写山岛的句子是？',['山岛竦峙'],'“竦峙”写山岛高耸挺立，留意两个字的偏旁。'),
+    write('5（2）','李白寄愁心于明月，希望它伴友人远行。补出“我寄愁心与明月”的下一句。',['随君直到夜郎西'],'明月寄情，陪伴友人直至夜郎以西。'),
+    write('5（3）','杜甫重遇李龟年，“正是江南好风景”后如何写相逢的时节？',['落花时节又逢君'],'“落花时节”点出季节，“又逢君”照应重逢。'),
+    write('5（6）','补出《论语》中与“思而不学则殆”相对的一句。',['学而不思则罔'],'两句从两个角度说明学与思的关系。“罔”与“殆”的位置不能交换。')
+  ]);
+  exam('lyg-chinese','lianyungang','chinese','连云港市期中语文','第 1、2、4 题，按考点拆练',
+    'https://www.ht88.com/downinfo/1037082.html',[
+    write('1①','把词语写完整。优 yǎ 的举止，缺的是哪个汉字？',['雅'],'“优雅”形容举止、姿态等优美而有风度。'),
+    write('1②','“rùn 物”中与滋养有关的字怎样写？',['润'],'“润”带三点水，有使湿润、滋养的意思。'),
+    write('1③','“jié 径”指近路，第一字怎样写？',['捷'],'“捷径”也指较快达到目的的方法。'),
+    choose('2','讨论阅读方法时说“这么读也没什么问题”。这里的“问题”最接近哪个意思？',['考试题目','最关键的地方','麻烦、差错','需要研究的课题'],2,'句子是在判断做法有无不妥，并没有在提出一道题目。'),
+    choose('4','向前辈请教学问时，哪句话里的敬辞使用正确？',['请您赐教','请您拜读我的答案','请您洗耳恭听','请您向我垂询以示请教'],0,'“赐教”表示请对方指教，适用于自己求教的场合。')
+  ]);
+  exam('tinghu-geography','yancheng','geography','亭湖区期中地理','第 1、2、5、9、13、18 题',
+    'https://zy.21cnjy.com/27113407',[
+    choose('1','天宫空间站环绕地球运行。按行星与太阳的距离顺序，地球的两个邻居是谁？',['水星和木星','金星和火星','火星和木星','水星和金星'],1,'距太阳由近及远的前四颗行星依次是水星、金星、地球、火星。'),
+    choose('2','为太空菜园模拟地球上适宜生物生存的环境，哪一组选得最合适？',['强辐射、真空、冰冻','液态水、大气、适宜的温度','只有阳光、没有空气','无水、低温、低压'],1,'液态水、合适的大气成分和适温共同支持生命活动。'),
+    choose('5','“坐地日行八万里”描述在赤道附近随地球自转一天。这里的长度最接近什么？',['地球半径','赤道周长','南北两极的直线距离','地球公转轨道周长'],1,'赤道周长约 4 万千米，约合 8 万里。'),
+    choose('9','人们根据日出、日落安排一天的作息，这主要对应什么自然现象？',['四季更替','月相变化','昼夜更替','昼夜长短的年变化'],2,'地球自转使一个地方轮流进入受光和背光的一侧。'),
+    choose('13','导航地图的屏幕大小固定，放大故宫附近的地图后会怎样？',['比例尺变大，范围变小','比例尺变小，范围变大','比例尺和范围都变大','比例尺和范围都变小'],0,'同样的图上距离对应更短的实地距离，能显示的实地范围随之变小。'),
+    choose('18','全球海洋和陆地面积大约各占几成？',['海三陆七','海陆各半','海九陆一','海七陆三'],3,'地球表面海洋约占 71%，陆地约占 29%。')
+  ]);
+  exam('funing-civics','yancheng','civics','阜宁县期中道德与法治','第 7–10 题',
+    'https://www.renrendoc.com/paper/541777019.html',[
+    choose('7','张桂梅帮助山区女孩争取受教育的机会。这个事例最能说明教师怎样影响学生？',['只关注分数','代替学生作所有决定','关爱学生并引导成长','给所有人安排相同的人生'],2,'教师的支持能改善学习机会，并帮助学生认识和发展自己。'),
+    choose('8','好朋友做了一件错误的事并要求你隐瞒。怎样理解友谊最合适？',['好朋友之间也应坚持原则','朋友永远要无条件支持彼此','只有意见相同才能做朋友','讲原则就一定会失去朋友'],0,'真诚的友谊能容纳规劝，也要求对行为的是非有自己的判断。'),
+    choose('9','从关注“我”走向融入“我们”，集体生活带给个人什么？',['必须放弃个人爱好','获得归属感，学习合作并开阔眼界','无需再承担责任','自然就能解决所有困难'],1,'共同活动既提供支持，也让人练习与不同的人相处。'),
+    choose('10','排练时，同学们争站中间，还嘲笑失误的队员。怎样改进更利于完成表演？',['让声音最大的人指挥','取消所有分工','失误一次就退出','明确共同目标，按长处分工并互助'],3,'共同目标有助于凝聚成员，互补的分工和友善反馈能改善合作。')
+  ]);
+  exam('guangling-english','yangzhou','english','广陵区期中英语','第 5–8、10、11 题',
+    'https://www.renrendoc.com/paper/541490835.html',[
+    word('5','补上询问频率的两个词。____ do you run in the park? — Once a week.','How often','回答表示每周一次，所以问动作发生的频率。'),
+    word('6','补上表示“数以千计的”的两个词。There are ____ people at this concert.','thousands of','表示概数时，thousand 加 s，再接 of。'),
+    word('7','只填谓语动词。One of my friends often ____ (spend) time chatting online.','spends','主语的核心是 one，谓语动词用第三人称单数。'),
+    choose('8','按课本常用英音朗读，哪个词里的 o 和其他三个不同？',['role','not','joke','no'],1,'not 的 o 读 /ɒ/，其余三个词的 o 读 /əʊ/。'),
+    word('10','Everyone in the class ____ (do) a different chore. 括号内的词怎样变化？','does','Everyone 作主语时按第三人称单数处理。'),
+    word('11','填入表示“举行”的两个词。The World Cup ____ every four years.','takes place','take place 意为发生或举行。主语是单数，take 变为 takes。')
+  ]);
+  exam('zhenjiang-chinese','zhenjiang','chinese','镇江市区期中语文','第 2 题，四组古诗文默写',
+    'https://www.ht88.com/downinfo/1036746.html',[
+    write('2①','王湾《次北固山下》用哪两句写残夜将尽时海日已生、旧年未过时江上已有春意？',['海日生残夜','江春入旧年'],'“生”和“入”分别点出新日、新春的出现。'),
+    write('2②','《观沧海》中，曹操先写水波动荡，再写山岛高耸。请默写这两句。',['水何澹澹','山岛竦峙'],'“澹澹”写水，“竦峙”写山，一动一静。'),
+    write('2③','默写马致远《天净沙·秋思》中点明时间并直接写游子愁思的末两句。',['夕阳西下','断肠人在天涯'],'“夕阳”写薄暮，“断肠人”点明思乡之深。'),
+    write('2④','李白听闻王昌龄远谪，借月亮送去自己的思念。请写出这首诗的末两句。',['我寄愁心与明月','随君直到夜郎西'],'“寄”把情感托给明月，“随君”写它陪伴友人远行。')
+  ]);
+  exam('binjiang-math','taizhou','math','靖江市滨江学校期中数学','第 1–3 题',
+    'https://zy.21cnjy.com/27093660',[
+    number('1','哪个数和 2 互为相反数？',-2,'相反数相加得 0，所以 2 的相反数是 −2。'),
+    choose('2','合并同类项后，3a − 2a 等于哪一项？',['a²','5a','a','1'],2,'两项的字母部分相同，只相减系数，得到 (3−2)a＝a。'),
+    choose('3','当 a 是正整数时，7 的 a 次方是什么意思？',['7 个 a 连乘','a 个 7 连乘','a 个 7 相加','7 与 a 的差'],1,'底数 7 是重复相乘的因数，指数 a 是因数的个数。')
+  ]);
+  exam('suyu-chinese','suqian','chinese','宿豫区期中语文','第 1（1）、2 题，选取字音字形与默写',
+    'https://www.ht88.com/downinfo/1037294.html',[
+    choose('1（1）①','“应和”表示声音彼此呼应时，“和”读什么？',['hé','huò','hè','huó'],2,'应和读 yìng hè，这里的“和”指跟着唱或回应。'),
+    write('1（1）②','把“粗 guǎng”中的第二个字写出来。',['犷'],'“犷”从反犬旁。注意形近字“旷”。'),
+    write('1（1）④','“静 mì”表示安静。第二个字怎样写？',['谧'],'“谧”是言字旁，“静谧”形容安静。'),
+    write('2②','写出王湾诗句“江春入旧年”的上一句。',['海日生残夜'],'“海日”对“江春”，“残夜”对“旧年”。'),
+    write('2④','李白《峨眉山月歌》中，接在“峨眉山月半轮秋”之后的是哪一句？',['影入平羌江水流'],'月影映入江中。地名写作“平羌”。'),
+    write('2⑨⑩','《论语》中，哪两句分别说明只学习不思考、只思考不学习的弊端？',['学而不思则罔','思而不学则殆'],'前者“罔”，后者“殆”，两句相互补充。')
+  ]);
+
+  // 已有课堂题目共用原 ID，错题和收藏记录沿用。
+  for (const [key,city,subject,title,range] of [
+    ['bio-practice-one-paper','huaian','biology','七年级生物练习一','第 1–45 题'],
+    ['bio-midterm-mock-paper','huaian','biology','生物期中模拟练习','第 1–27 题'],
+    ['english-classroom-pages-3-4','huaian','english','清河开明中学英语学案','第 29–56 题']
+  ]) {
+    const topic = subjects.find(entry=>entry.id===subject).topics.find(entry=>entry.key===key);
+    papers.set(key,{key,city,subject,title,range,uploaded:true,ids:topic.questions.map(q=>q.id)});
+  }
+  return papers;
+})();

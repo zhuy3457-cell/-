@@ -16,12 +16,12 @@ if (process.argv[2]) assert.doesNotMatch(html,/<script\s[^>]*src=|<link rel="sty
 function browser(fetch, saved = new Map()) {
   const handlers = new Map();
   const node = {innerHTML:'',addEventListener(){},focus(){},scrollIntoView(){}};
-  const app = {innerHTML:'',querySelector:()=>null,addEventListener:(type,handler)=>handlers.set(type,handler)};
+  const app = {innerHTML:'',focus(){},querySelector:()=>null,addEventListener:(type,handler)=>handlers.set(type,handler)};
   const searchNodes = new Map(['#searchInput','#searchSubject','#searchStatus','#searchResults']
     .map(id=>[id,{innerHTML:'',value:'',addEventListener(){}}]));
   const context = vm.createContext({
     document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:searchNodes.get(selector)??node,getElementById:()=>null},
-    window:{addEventListener(){}},location:{hash:'#home',protocol:fetch?'https:':'file:'},
+    window:{addEventListener(){},scrollTo(){}},location:{hash:'#home',protocol:fetch?'https:':'file:'},
     crypto:webcrypto,fetch,URLSearchParams,
     localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)}
   });
@@ -615,31 +615,46 @@ assert.doesNotMatch(readingPractice.run('quizPage()'),/data-locate-blank/);
 console.log('英语填空当前空格高亮、展开定位和连续题材料状态已验证。');
 
 const midterms = browser();
-assert.match(midterms.run('home()'),/href="#midterms".*各市期中卷.*13 个设区市/s);
-assert.equal(midterms.run('new Set(midtermSources.map(([city])=>city)).size'),13);
-assert.equal(midterms.run('new Set(midtermSources.map(([,subject])=>subject)).size'),7);
-const huaianExam = midterms.run('location.hash="#midterms/huaian/math"; render(); app.innerHTML;');
-assert.match(huaianExam,/试卷来源 · 1 条.*清江浦中学.*完整 PDF 为 VIP/s);
-assert.doesNotMatch(huaianExam,/侨谊实验中学/);
-assert.match(midterms.run('midtermDirectory("nanjing","biology")'),/没有匹配的试卷来源/);
-assert.match(midterms.run('midtermDirectory("<script>","unknown")'),/试卷来源 · 34 条/);
-function searchMidterms(criteria = {}) {
-  const fields = {city:'all',subject:'all',keyword:'',format:'all',answer:'all',...criteria};
-  const elements = Object.fromEntries(Object.entries(fields).map(([key,value])=>[key,{value}]));
-  midterms.handlers.get('submit')({preventDefault(){},target:{id:'midtermFilter',elements}});
-  return midterms.run('location.hash="#"+location.hash; render(); app.innerHTML;');
+assert.match(midterms.run('home()'),/href="#midterms".*各市期中卷.*13 市期中选题/s);
+const packs = JSON.parse(midterms.run('JSON.stringify([...midtermPapers.values()])'));
+const cityPapers = packs.filter(paper=>!paper.uploaded);
+assert.equal(new Set(cityPapers.map(paper=>paper.city)).size,13);
+assert.equal(new Set(cityPapers.map(paper=>paper.subject)).size,7);
+assert.equal(packs.filter(paper=>paper.uploaded).length,3);
+const listing = midterms.run('location.hash="#midterms"; render(); app.innerHTML');
+assert.doesNotMatch(listing,/target="_blank"|href="https?:|预览试题|来源类型|打开目录/);
+assert.equal((listing.match(/data-start="paper\//g)||[]).length,packs.length);
+for (const {key,ids,uploaded} of packs) {
+  midterms.context.examKey=key;
+  midterms.run('state.session=null; location.hash="#midterms"; start("paper/"+examKey)');
+  assert.deepEqual(JSON.parse(midterms.run('JSON.stringify(state.session.ids)')),ids);
+  assert.equal(midterms.run('new Set(state.session.ids).size'),ids.length);
+  assert.equal(midterms.run('state.session.ids.every(id=>{const q=questionById.get(id); return isActiveQuestion(id) && q.explanation && answerMatches(q,q.steps?q.steps.map(s=>s.answer):q.blanks||q.correct);})'),true,key);
+  if (!uploaded) assert.match(midterms.run('quizPage()'),/原卷第/);
 }
-assert.match(searchMidterms({city:'suqian',subject:'biology'}),/试卷来源 · 1 条.*沭阳县.*无答案/s);
-assert.equal(midterms.run('location.hash'),'#midterms/suqian/biology');
-const matches = searchMidterms({keyword:'  赣榆 历史 ',format:'directory',answer:'included'});
-assert.match(matches,/value="赣榆 历史".*试卷来源 · 1 条.*连云港 · 历史.*打开目录/s);
-assert.doesNotMatch(matches,/href="https:\/\/max\.book118/);
-assert.match(searchMidterms({keyword:'清江浦',format:'preview'}),/试卷来源 · 1 条.*预览试题/s);
-assert.match(searchMidterms({city:'taizhou',format:'paper',answer:'none'}),/试卷来源 · 1 条.*靖江市滨江学校.*查看单卷/s);
-assert.match(searchMidterms({city:'suzhou',answer:'unknown'}),/试卷来源 · 1 条.*答案待核/s);
-assert.match(searchMidterms({city:'nanjing',subject:'english',answer:'included'}),/汇总页称有参考答案/);
-const emptySearch = searchMidterms({keyword:'<img>/#?&',answer:'included'});
-assert.match(emptySearch,/value="&lt;img&gt;\/#\?&amp;".*试卷来源 · 0 条.*清除筛选/s);
-assert.match(searchMidterms(),/试卷来源 · 34 条/);
-assert.equal(midterms.run('location.hash'),'#midterms');
-console.log('期中卷目录验证通过：13 市、七门学科、关键词与组合筛选、来源标注、链接还原和清除。');
+assert.match(midterms.run('location.hash="#midterms/huaian/math?format=preview&answer=included"; render(); app.innerHTML'),/市卷选题 · 1 组.*清江浦中学.*2 道练习.*开始答题/s);
+midterms.handlers.get('submit')({preventDefault(){},target:{id:'midtermFilter',
+  elements:{city:{value:'huaian'},subject:{value:'math'},keyword:{value:' 清江浦 '}}}});
+const examBack = midterms.run('location.hash="#"+location.hash; render(); location.hash');
+const startKey = 'paper/qingjiangpu-math';
+midterms.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{start:startKey}}:null}});
+assert.equal(midterms.run('location.hash'),'quiz');
+assert.equal(midterms.run('state.session.back'),examBack);
+assert.match(midterms.run('quizPage()'),/返回各市期中卷.*原卷第 1 题.*向东记为正/s);
+midterms.run('state.session.selected="向东 2 米"; answer(state.session,questionById.get(state.session.ids[0]))');
+assert.match(midterms.run('quizPage()'),/答错了，已加入错题本.*向西走/s);
+const resume = browser(undefined,midterms.saved);
+assert.match(resume.run('midtermDirectory("huaian","math")'),/已答 1 道.*继续答题/s);
+resume.run('location.hash="#midterms"; start("paper/qingjiangpu-math");');
+resume.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
+assert.match(resume.run('quizPage()'),/原卷第 3 题.*92 分/s);
+resume.run('document.querySelector("#answerInput").value="95"; answer(state.session,questionById.get(state.session.ids[1]));');
+resume.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
+assert.match(resume.run('quizPage()'),/练习完成.*50%.*重练本组 1 道错题/s);
+assert.match(midterms.run('midtermDirectory("huaian","math","q=no-such-school")'),/当前条件下还没有/);
+const deep = browser();
+deep.run('location.hash="#paper/qingjiangpu-math"; render()');
+assert.equal(deep.run('state.session.key'),startKey);
+assert.equal(deep.run('state.session.back'),'#midterms');
+assert.match(deep.run('quizPage()'),/提交答案/);
+console.log('江苏 13 市期中选题：'+cityPapers.length+' 组 '+cityPapers.reduce((n,p)=>n+p.ids.length,0)+' 题；课堂卷 '+packs.filter(p=>p.uploaded).reduce((n,p)=>n+p.ids.length,0)+' 题。选卷、原题号、判分、续做、结果和错题已验证。');
