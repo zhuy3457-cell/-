@@ -434,3 +434,11 @@ dialog::backdrop{background:#23193968}
   .midterm-row .btn{min-height:44px}
   .midterm-row{padding:12px;gap:8px}
 }
+
+.exam-home{display:flex;align-items:center;gap:12px;margin:14px 0;padding:10px 14px;background:var(--surface,#fff);border:1px solid var(--line);border-radius:14px}
+.exam-home-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:48px;color:inherit;text-decoration:none}
+.exam-home-main strong,.exam-home-main small{display:block}
+.exam-home-main small{color:var(--muted);font-size:.875rem;margin-top:3px}
+.exam-home .btn{flex:none;min-height:44px}
+.midterm-page>.practice-resume{margin-bottom:14px}
+@media(max-width:420px){.exam-home{padding:8px;gap:6px}.exam-home .subject-icon{display:none}.exam-home .btn{padding-inline:10px}}

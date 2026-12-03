@@ -392,12 +392,12 @@ function home() {
     startButton('daily','每日练习','primary','bolt')+
     '<a class="btn secondary" href="#course">'+icon('book')+'按课练习</a>'+mixedLink()+
     '</div></div></section>'+continuation+
+    '<section class="exam-home"><a class="exam-home-main" href="#midterms"><span class="subject-icon violet">'+icon('notebook')+
+    '</span><span><strong>各市期中卷</strong><small>2026 年秋 · '+midtermCities.size+' 市期中选题</small></span></a>'+
+    '<a class="btn secondary" href="#midterms/huaian/all">淮安选卷</a></section>'+
     '<div class="metrics" aria-label="今日学习概况">'+metric('今日已练',daily.length+' 题','violet','pencil')+
     metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+
     '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
-    '<a class="pack-entry midterm-entry" href="#midterms"><span class="subject-icon violet">'+icon('notebook')+
-    '</span><span><strong>各市期中卷</strong><small>2026 年秋 · 七年级上册 · '+midtermCities.size+
-    ' 市期中选题 · 在线作答</small></span><span class="pack-entry-label">选卷练习</span></a>'+
     subjectGrid()+publicStudyShortcuts()+'</div>';
 }
 function midtermDirectory(city, subject, filterQuery = '') {
@@ -428,6 +428,7 @@ function midtermDirectory(city, subject, filterQuery = '') {
   const ownPapers = entries.filter(paper=>paper.uploaded);
   const filtered = !!keyword || selectedCity!=='all' || selectedSubject!=='all';
   return '<section class="midterm-page">'+pageHead('各市期中卷','2026 年秋 · 江苏七上。市卷按已核对的原题号改编，每题可提交并查看解析。',homeLink)+
+    (!filtered && resume?.key.startsWith('paper/') ? resumeCard('继续上次期中卷',resume.label,resume) : '')+
     '<form id="midtermFilter" class="midterm-filters" role="search" aria-label="查找期中卷">'+
     '<label class="midterm-keyword">学校、区县或关键词<input type="search" name="keyword" value="'+esc(keyword)+'" placeholder="例如：清江浦、亭湖 地理" enterkeyhint="search"></label>'+
     '<div class="mix-fields midterm-selects"><label>城市<select name="city">'+options([['all','全部城市'],...midtermCities],selectedCity)+'</select></label>'+
@@ -1818,6 +1819,10 @@ app.addEventListener('input',event=>{
   }
 });
 app.addEventListener('change',async event=>{
+  if (event.target.form?.id==='midtermFilter' && event.target.tagName==='SELECT') {
+    event.target.form.requestSubmit();
+    return;
+  }
   if (event.target.dataset?.listeningTrack) {
     const track = Number(event.target.dataset.listeningTrack);
     const file = event.target.files[0];
