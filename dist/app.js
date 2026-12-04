@@ -431,20 +431,20 @@ function midtermDirectory(city, subject, filterQuery = '') {
         const status = !latestAnswers.has(id) ? '未做' : latestAnswers.get(id) ? '已答对' : '待订正';
         return '<li><button type="button" class="paper-item" data-start="paper-item/'+paper.key+'/'+id+'"><strong>'+status+'</strong> '+esc(q.stage?.startsWith('原卷第') ? q.stage+' · '+q.prompt : q.prompt)+'</button></li>';
       }).join('')+'</ol></details>';
-    return '<article class="row midterm-row"><div><p>'+esc(subtitle)+'</p><h3>'+esc(paper.title)+'</h3><p>'+
-      paper.ids.length+' 道练习 · '+esc(paper.range)+(continuing?' · 已答 '+resume.answers.length+' 道':'')+'</p>'+progress+'</div>'+
+    return '<article class="row midterm-row"><div class="paper-heading"><p>'+esc(subtitle)+'</p><h3>'+esc(paper.title)+'</h3><p>'+
+      paper.ids.length+' 道练习 · '+esc(paper.range)+(continuing?' · 已答 '+resume.answers.length+' 道':'')+'</p></div>'+progress+
       startButton(key,action,'primary')+'</article>';
   }).join('');
   const cityPapers = entries.filter(paper=>!paper.uploaded);
   const ownPapers = entries.filter(paper=>paper.uploaded);
   const filtered = !!keyword || selectedCity!=='all' || selectedSubject!=='all';
-  return '<section class="midterm-page">'+pageHead('各市期中卷','2026 年秋 · 江苏七上。市卷按已核对的原题号改编，每题可提交并查看解析。',homeLink)+
+  return '<section class="midterm-page">'+pageHead('各市期中卷','2026 年秋 · 江苏七年级上册 · 原卷选题改编',homeLink)+
     (!filtered && resume?.key.startsWith('paper/') ? resumeCard('继续上次期中卷',resume.label,resume) : '')+
     '<form id="midtermFilter" class="midterm-filters" role="search" aria-label="查找期中卷">'+
-    '<label class="midterm-keyword">学校、区县或关键词<input type="search" name="keyword" value="'+esc(keyword)+'" placeholder="例如：清江浦、亭湖 地理" enterkeyhint="search"></label>'+
     '<div class="mix-fields midterm-selects"><label>城市<select name="city">'+options([['all','全部城市'],...midtermCities],selectedCity)+'</select></label>'+
     '<label>学科<select name="subject">'+options([['all','全部学科'],...activeSubjects.filter(s=>subjects.has(s.id)).map(s=>[s.id,s.name])],selectedSubject)+'</select></label></div>'+
-    '<button type="submit" class="btn secondary">'+icon('search')+'查找试卷</button></form>'+
+    '<label class="midterm-keyword">学校、区县或关键词<input type="search" name="keyword" value="'+esc(keyword)+'" placeholder="例如：清江浦、亭湖 地理" enterkeyhint="search"></label>'+
+    '<button type="submit" class="btn secondary">'+icon('search')+'搜索</button></form>'+
     '<div class="section-head"><h2>市卷选题 · '+cityPapers.length+' 组</h2>'+
     (filtered ? '<a class="crumb" href="#midterms">清除筛选</a>' : '')+'</div>'+
     (cityPapers.length ? '<div class="topic-list">'+rows(cityPapers)+'</div>' : '<div class="empty"><p>当前条件下还没有已录入的市卷选题。</p></div>')+
