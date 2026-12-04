@@ -1596,10 +1596,11 @@ function quizPage() {
     const wrong = missedSessionIds(s).length;
     const retry = s.key.startsWith('mixed/') ? startButton(s.key,'再出一组','secondary')
       : (/^(mistakes(?:\/|$)|session-mistakes$|topic-mistakes\/|review-remaining\/|course\/[^/]+\/remaining$)/.test(s.key) ? '' : startButton(s.key,'再练一遍','secondary','',s.back));
+    const paperResult = s.back.split('/')[0].split('?')[0]==='#midterms';
     const nextAction = wrong
-      ? '<a class="btn secondary" href="'+(s.back.split('/')[0]==='#mistakes' ? s.back : '#mistakes')+'">查看错题本</a>'+startButton('session-mistakes','重练本组 '+wrong+' 道错题','primary','notebook')
+      ? startButton('session-mistakes',(paperResult?'重做本卷 ':'重练本组 ')+wrong+' 道错题','primary','notebook')+'<a class="btn secondary" href="'+(s.back.split('/')[0]==='#mistakes' ? s.back : '#mistakes')+'">查看错题本</a>'
       : '<a class="btn primary" href="'+s.back+'">返回'+backLabel+'</a>';
-    const view = wrong && s.resultView==='mistakes' ? 'mistakes' : 'all';
+    const view = wrong && (s.resultView==='mistakes' || (paperResult && !s.resultView)) ? 'mistakes' : 'all';
     const filter = wrong ? '<div class="segmented" role="group" aria-label="答题回顾筛选">'+
       [['all','全部 '+s.answers.length],['mistakes','只看错题 '+wrong]].map(([key,label])=>
         '<button type="button" data-result-filter="'+key+'" aria-controls="answerReviewList" aria-pressed="'+(view===key)+'">'+label+'</button>'
@@ -1608,10 +1609,11 @@ function quizPage() {
       const question = questionById.get(answer.id);
       const comparison = question.steps ? stepReview(question,answer) : question.blanks ? dictationReview(question,answer) : '<p>你的答案：'+esc(answer.raw)+'</p><p>正确答案：'+esc(question.correct)+'</p>';
       const item = paper.get(question.id);
-      const title = item ? item+' · '+worksheetPrompt(question) : '第 '+(index+1)+' 题 · '+question.prompt;
+      const number = paperResult && question.stage?.startsWith('原卷第') ? question.stage : '第 '+(index+1)+' 题';
+      const title = item ? item+' · '+worksheetPrompt(question) : number+' · '+question.prompt;
       return '<li data-correct="'+answer.ok+'"><details '+(answer.ok?'':'open')+'><summary><span class="result-status '+(answer.ok?'is-correct':'is-wrong')+'">'+(answer.ok?'答对':'答错')+'</span>'+esc(title)+'</summary>'+readingMaterial(question,hasQuestionVisual(question))+comparison+answerExplanation(question)+'<div class="result-actions">'+favoriteButton(question.id)+lessonLink(question.topic)+'</div></details></li>';
     }).join('');
-    return '<section class="quiz">'+pageHead('练习完成',esc(s.label),back)+'<div class="metrics">'+metric('已作答',s.ids.length+' 题','violet','pencil')+metric(fromMistakes?'本轮订正':'答对',right+' 题','green','check')+metric(fromMistakes?'本轮待复练':'正确率',fromMistakes?wrong+' 题':percent(right,s.ids.length),'orange','target')+'</div><div class="actions">'+retry+nextAction+'</div>'+
+    return '<section class="quiz">'+pageHead('练习完成',esc(s.label),back)+'<div class="metrics">'+metric('已作答',s.ids.length+' 题','violet','pencil')+metric(fromMistakes?'本轮订正':'答对',right+' 题','green','check')+metric(fromMistakes?'本轮待复练':'正确率',fromMistakes?wrong+' 题':percent(right,s.ids.length),'orange','target')+'</div><div class="actions">'+(paperResult && wrong ? nextAction+retry : retry+nextAction)+'</div>'+
       '<section class="result-review" id="answerReview" data-result-view="'+view+'"><div class="section-head result-review-head"><h2 class="group-title">本组答题回顾</h2>'+filter+'</div><ul id="answerReviewList">'+overview+'</ul></section></section>';
   }
   const q = questionById.get(s.ids[s.index]);

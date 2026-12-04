@@ -650,7 +650,15 @@ resume.handlers.get('click')({target:{closest:selector=>selector==='button'?{dat
 assert.match(resume.run('quizPage()'),/原卷第 3 题.*92 分/s);
 resume.run('document.querySelector("#answerInput").value="95"; answer(state.session,questionById.get(state.session.ids[1]));');
 resume.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
-assert.match(resume.run('quizPage()'),/练习完成.*50%.*重练本组 1 道错题/s);
+assert.match(resume.run('quizPage()'),/练习完成.*50%.*重做本卷 1 道错题.*data-result-view="mistakes".*原卷第 1 题.*原卷第 3 题/s);
+assert.match(resume.run('state.session.resultView="all"; quizPage()'),/data-result-view="all"/);
+resume.run('start("session-mistakes")');
+assert.equal(resume.run('state.session.ids.length'),1);
+assert.match(resume.run('quizPage()'),/原卷第 1 题/);
+resume.run('state.session.selected="向西 2 米"; answer(state.session,questionById.get(state.session.ids[0]));');
+resume.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
+assert.doesNotMatch(resume.run('quizPage()'),/重做本卷/);
+assert.match(resume.run('quizPage()'),/本轮订正.*返回各市期中卷/s);
 assert.match(midterms.run('midtermDirectory("huaian","math","q=no-such-school")'),/当前条件下还没有/);
 const deep = browser();
 deep.run('location.hash="#paper/qingjiangpu-math"; render()');
