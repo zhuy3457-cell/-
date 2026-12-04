@@ -415,13 +415,23 @@ function midtermDirectory(city, subject, filterQuery = '') {
     '<option value="'+id+'"'+(id===selected?' selected':'')+'>'+esc(name)+'</option>').join('');
   const subjects = new Set([...midtermPapers.values()].map(paper=>paper.subject));
   const resume = resumablePractice('practice');
+  const latestAnswers = new Map(state.attempts.map(({id,ok})=>[id,ok]));
   const rows = papers => papers.map(paper=>{
     const key = 'paper/'+paper.key;
     const continuing = resume?.key===key;
     const subtitle = midtermCities.get(paper.city)+' · '+activeSubjectById.get(paper.subject).name;
-    const action = continuing ? '继续答题' : '开始答题';
+    const attempted = paper.ids.filter(id=>latestAnswers.has(id));
+    const pending = attempted.filter(id=>!latestAnswers.get(id)).length;
+    const remaining = paper.ids.length-attempted.length;
+    const action = continuing ? '继续答题' : remaining===0 ? '再练一遍' : '开始答题';
+    const progress = attempted.length ? '<details class="paper-progress"><summary>已练 '+attempted.length+'/'+paper.ids.length+
+      ' 题 · 待订正 '+pending+' 题 · 未做 '+remaining+' 题</summary><ol>'+paper.ids.map(id=>{
+        const q = questionById.get(id);
+        const status = !latestAnswers.has(id) ? '未做' : latestAnswers.get(id) ? '已答对' : '待订正';
+        return '<li><strong>'+status+'</strong> '+esc(q.stage?.startsWith('原卷第') ? q.stage+' · '+q.prompt : q.prompt)+'</li>';
+      }).join('')+'</ol></details>' : '';
     return '<article class="row midterm-row"><div><p>'+esc(subtitle)+'</p><h3>'+esc(paper.title)+'</h3><p>'+
-      paper.ids.length+' 道练习 · '+esc(paper.range)+(continuing?' · 已答 '+resume.answers.length+' 道':'')+'</p></div>'+
+      paper.ids.length+' 道练习 · '+esc(paper.range)+(continuing?' · 已答 '+resume.answers.length+' 道':'')+'</p>'+progress+'</div>'+
       startButton(key,action,'primary')+'</article>';
   }).join('');
   const cityPapers = entries.filter(paper=>!paper.uploaded);

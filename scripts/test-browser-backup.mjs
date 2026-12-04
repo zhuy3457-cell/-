@@ -659,6 +659,8 @@ resume.run('state.session.selected="向西 2 米"; answer(state.session,question
 resume.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
 assert.doesNotMatch(resume.run('quizPage()'),/重做本卷/);
 assert.match(resume.run('quizPage()'),/本轮订正.*返回各市期中卷/s);
+assert.match(midterms.run('midtermDirectory("huaian","math")'),/已练 1\/2 题 · 待订正 1 题 · 未做 1 题/);
+assert.match(resume.run('midtermDirectory("huaian","math")'),/已练 2\/2 题 · 待订正 0 题 · 未做 0 题.*再练一遍/s);
 assert.match(midterms.run('midtermDirectory("huaian","math","q=no-such-school")'),/当前条件下还没有/);
 const deep = browser();
 deep.run('location.hash="#paper/qingjiangpu-math"; render()');
