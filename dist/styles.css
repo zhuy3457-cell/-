@@ -448,3 +448,6 @@ dialog::backdrop{background:#23193968}
 .paper-progress ol{margin:0;padding-left:1.7em;max-height:18rem;overflow:auto}
 .paper-progress li{padding:4px 0;overflow-wrap:anywhere}
 .midterm-row:has(.paper-progress[open]){align-items:flex-start}
+
+.paper-item{background:transparent;border:0;color:inherit;cursor:pointer;font:inherit;text-align:start;width:100%;padding:8px 4px;min-height:44px;border-radius:6px}
+.paper-item:hover,.paper-item:focus-visible{background:var(--surface,#f4f2ff);color:var(--accent-dark);text-decoration:underline}

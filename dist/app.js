@@ -424,12 +424,13 @@ function midtermDirectory(city, subject, filterQuery = '') {
     const pending = attempted.filter(id=>!latestAnswers.get(id)).length;
     const remaining = paper.ids.length-attempted.length;
     const action = continuing ? '继续答题' : remaining===0 ? '再练一遍' : '开始答题';
-    const progress = attempted.length ? '<details class="paper-progress"><summary>已练 '+attempted.length+'/'+paper.ids.length+
-      ' 题 · 待订正 '+pending+' 题 · 未做 '+remaining+' 题</summary><ol>'+paper.ids.map(id=>{
+    const summary = attempted.length ? '已练 '+attempted.length+'/'+paper.ids.length+
+      ' 题 · 待订正 '+pending+' 题 · 未做 '+remaining+' 题' : '按题号选做';
+    const progress = '<details class="paper-progress"><summary>'+summary+'</summary><ol>'+paper.ids.map(id=>{
         const q = questionById.get(id);
         const status = !latestAnswers.has(id) ? '未做' : latestAnswers.get(id) ? '已答对' : '待订正';
-        return '<li><strong>'+status+'</strong> '+esc(q.stage?.startsWith('原卷第') ? q.stage+' · '+q.prompt : q.prompt)+'</li>';
-      }).join('')+'</ol></details>' : '';
+        return '<li><button type="button" class="paper-item" data-start="paper-item/'+paper.key+'/'+id+'"><strong>'+status+'</strong> '+esc(q.stage?.startsWith('原卷第') ? q.stage+' · '+q.prompt : q.prompt)+'</button></li>';
+      }).join('')+'</ol></details>';
     return '<article class="row midterm-row"><div><p>'+esc(subtitle)+'</p><h3>'+esc(paper.title)+'</h3><p>'+
       paper.ids.length+' 道练习 · '+esc(paper.range)+(continuing?' · 已答 '+resume.answers.length+' 道':'')+'</p>'+progress+'</div>'+
       startButton(key,action,'primary')+'</article>';
@@ -1230,12 +1231,12 @@ function start(key, backTarget) {
     location.hash = 'quiz';
     return;
   }
-  if (kind === 'paper') {
+  if (kind === 'paper' || kind === 'paper-item') {
     const paper = midtermPapers.get(id);
-    if (!paper) return;
+    if (!paper || (kind==='paper-item' && !paper.ids.includes(term))) return;
     state.term = '上';
-    ids = paper.ids;
-    label = paper.title;
+    ids = kind==='paper-item' ? [term] : paper.ids;
+    label = paper.title+(kind==='paper-item' ? ' · 单题练习' : '');
     const origin = backTarget || location.hash;
     const [path,query] = origin.split('?');
     const validPath = /^#midterms(?:\/[a-z]+\/[a-z]+)?$/.test(path);
@@ -1347,8 +1348,13 @@ function start(key, backTarget) {
     label = '错题复练'; back = singleMistakeBack;
   } else return;
   if (!ids.length || !ids.every(isActiveQuestion)) return;
-  activatePractice({key, ids, label, back, index:0, answers:[], selected:'',
-    ...(worksheet ? {worksheet} : {}), ...(dailyDate ? {dailyDate,dailyTerm:state.term} : {})});
+  const nextSession = {key, ids, label, back, index:0, answers:[], selected:'',
+    ...(worksheet ? {worksheet} : {}), ...(dailyDate ? {dailyDate,dailyTerm:state.term} : {})};
+  if (kind==='paper-item') {
+    if (!Object.hasOwn(state,'beforePaperItem')) state.beforePaperItem = state.session;
+    state.session = nextSession;
+    save();
+  } else activatePractice(nextSession);
   if (location.hash === '#quiz') render(true);
   else location.hash = 'quiz';
 }
@@ -1607,7 +1613,7 @@ function quizPage() {
     const retry = s.key.startsWith('mixed/') ? startButton(s.key,'再出一组','secondary')
       : (/^(mistakes(?:\/|$)|session-mistakes$|topic-mistakes\/|review-remaining\/|course\/[^/]+\/remaining$)/.test(s.key) ? '' : startButton(s.key,'再练一遍','secondary','',s.back));
     const paperResult = s.back.split('/')[0].split('?')[0]==='#midterms';
-    const nextAction = wrong
+    const nextAction = wrong && !s.key.startsWith('paper-item/')
       ? startButton('session-mistakes',(paperResult?'重做本卷 ':'重练本组 ')+wrong+' 道错题','primary','notebook')+'<a class="btn secondary" href="'+(s.back.split('/')[0]==='#mistakes' ? s.back : '#mistakes')+'">查看错题本</a>'
       : '<a class="btn primary" href="'+s.back+'">返回'+backLabel+'</a>';
     const view = wrong && (s.resultView==='mistakes' || (paperResult && !s.resultView)) ? 'mistakes' : 'all';
@@ -1659,6 +1665,11 @@ function render(moveFocus = false) {
   for (const audio of app.querySelectorAll?.('audio[data-listening-player]') ?? []) saveListeningPosition(audio,true);
   const [path,filterQuery] = location.hash.slice(1).split('?');
   const [page,subjectId,courseKey,recordPageNumber] = path.split('/');
+  if ((page!=='quiz' || subjectId) && Object.hasOwn(state,'beforePaperItem')) {
+    state.session = state.beforePaperItem;
+    delete state.beforePaperItem;
+    save();
+  }
   if (page==='paper' && midtermPapers.has(subjectId)) {
     history.replaceState(null,'','#midterms');
     start('paper/'+subjectId);
