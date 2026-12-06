@@ -460,3 +460,15 @@ dialog::backdrop{background:#23193968}
 
 .paper-item{background:transparent;border:0;color:inherit;cursor:pointer;font:inherit;text-align:start;width:100%;padding:8px 4px;min-height:44px;border-radius:6px}
 .paper-item:hover,.paper-item:focus-visible{background:var(--surface,#f4f2ff);color:var(--accent-dark);text-decoration:underline}
+
+pinyin-writing{display:block;max-width:840px}
+.pw-tabs,.pw-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.pw-tabs button[aria-pressed=true]{color:white;background:var(--accent);border-color:var(--accent)}
+.pw-sheet{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
+.pw-card{background:white;border:1px solid var(--line);border-radius:16px;padding:16px}
+.pw-word{display:flex;gap:5px;flex-wrap:wrap}
+.pw-hint{font-size:.9rem;color:var(--muted);margin-bottom:8px}
+.pw-word>div{display:grid;text-align:center;gap:4px;color:var(--ink);font-size:1.2rem}
+.pw-word canvas{width:clamp(74px,20vw,104px);height:auto;aspect-ratio:1;border:1px solid #7395a6;background:linear-gradient(transparent 49.6%,#c3d9e2 50%,transparent 50.5%),linear-gradient(90deg,transparent 49.6%,#c3d9e2 50%,transparent 50.5%);touch-action:none;cursor:crosshair}
+.pw-word button{color:var(--muted);background:none;border:0;min-height:40px;font-size:.9rem}
+.pw-tools{margin:6px 0 0}.pw-tools output{font-size:1.05rem;font-weight:650}

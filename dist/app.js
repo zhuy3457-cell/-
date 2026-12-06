@@ -455,7 +455,7 @@ function subjectPage(subject) {
   const topics = topicsIn(subject).map(topic=>({topic, questions:questionsAt(topic,level)})).filter(item=>item.questions.length);
   const done = correctQuestionIds();
   const shortcut = subject.id==='math' && state.term==='上' ? '<a class="crumb" href="#packs/equation-modeling">一元一次方程同难度练习</a>'
-    : subject.id==='chinese' ? '<a class="crumb" href="#learn/dictation-'+(state.term==='上'?'upper':'lower')+'">古诗文默写</a>' : '';
+    : subject.id==='chinese' ? '<a class="btn secondary" href="#pinyin-writing">看拼音写词语</a><a class="crumb" href="#learn/dictation-'+(state.term==='上'?'upper':'lower')+'">古诗文默写</a>' : '';
   const filters = '<div class="difficulty-filter"><label for="topicDifficulty">练习难度</label><select id="topicDifficulty">'+difficultyOptions(level)+'</select><a class="crumb" href="#difficulty">难度说明</a>'+shortcut+'</div>';
   const rows = topics.map(({topic,questions})=>{
     const mastered = questions.filter(q=>done.has(q.id)).length;
@@ -1690,6 +1690,7 @@ function render(moveFocus = false) {
   document.querySelector('#mistakeBadge').textContent = mistakeIds().length || '';
   if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+courseEntry()+subjectGrid();
   else if (page==='mixed') app.innerHTML = mixedPage(subject);
+  else if (page==='pinyin-writing') app.innerHTML = pageHead('看拼音写词语','用手指、触控笔或鼠标在田字格内书写，写完后核对字形。','<a class="crumb" href="#subject/chinese">返回语文</a>')+'<pinyin-writing></pinyin-writing>';
   else if (page==='midterms') app.innerHTML = midtermDirectory(subjectId,courseKey,filterQuery);
   else if (page==='difficulty') app.innerHTML = difficultyPage();
   else if (page==='advanced') app.innerHTML = advancedPage(subject);
