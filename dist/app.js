@@ -398,6 +398,8 @@ function home() {
     '<div class="metrics" aria-label="今日学习概况">'+metric('今日已练',daily.length+' 题','violet','pencil')+
     metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+
     '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
+    '<a class="pack-entry" href="#pinyin-writing"><span class="subject-icon violet">'+icon('pencil')+
+    '</span><span><strong>看拼音写词语</strong><small>语文 · 田字格手写练习</small></span></a>'+
     subjectGrid()+publicStudyShortcuts()+'</div>';
 }
 function midtermDirectory(city, subject, filterQuery = '') {

@@ -472,3 +472,10 @@ pinyin-writing{display:block;max-width:840px}
 .pw-word canvas{width:clamp(74px,20vw,104px);height:auto;aspect-ratio:1;border:1px solid #7395a6;background:linear-gradient(transparent 49.6%,#c3d9e2 50%,transparent 50.5%),linear-gradient(90deg,transparent 49.6%,#c3d9e2 50%,transparent 50.5%);touch-action:none;cursor:crosshair}
 .pw-word button{color:var(--muted);background:none;border:0;min-height:40px;font-size:.9rem}
 .pw-tools{margin:6px 0 0}.pw-tools output{font-size:1.05rem;font-weight:650}
+
+.pw-tools [hidden]{display:none}
+.pw-word button:disabled{opacity:.48;cursor:default}
+.pw-word>div{grid-template-columns:repeat(2,minmax(0,1fr));width:clamp(96px,24vw,112px);column-gap:0}
+.pw-word>div>span,.pw-word canvas{grid-column:1/-1}
+.pw-word canvas{width:100%}
+.pw-word button{padding:0;min-height:44px;font-size:.85rem}
