@@ -539,7 +539,10 @@ function coursePage(subject, key) {
     geography:{units:geographyTextbookChapters,keyFor:id=>'geo-textbook-'+id,references:geographyTextbookReferences,referenceTitle:'附录与附图'},
     biology:{units:biologyTextbookChapters,keyFor:id=>'bio-textbook-'+id,references:biologyTextbookReferences,referenceTitle:'单元小结与附录'}
   }[subject.id];
-  const textbookDirectory = textbook ? textbook.units.map(unit=>cards(
+  const chineseReading = subject.id==='chinese' && state.term==='上';
+  const textbookDirectory = chineseReading ? pinyinUnits.map((title,index)=>cards(
+    pinyinLessons.filter(lesson=>lesson.unit===index).map(lesson=>courseByKey.get(lesson.key)),title
+  )).join('')+cards(otherLessons.filter(course=>!pinyinByKey.has(course.key)),'课文选篇与综合复习') : textbook ? textbook.units.map(unit=>cards(
     unit.lessons.map(([id])=>courseByKey.get(textbook.keyFor(id))),
     esc(unit.title)+(unit.page?' · 教材第 '+unit.page+' 页':'')
   )).join('')+'<section class="course-list"><h2 class="group-title">'+textbook.referenceTitle+'</h2><ul class="reference-list">'+
@@ -570,8 +573,10 @@ function courseDetail(course,subject) {
     '<div class="row topic-row"><div><h3>'+esc(group.title)+'</h3><p>'+courseProgress(group.ids,done)+'</p></div>'+
     startButton('course/'+course.key+'/'+group.key,'做这组','secondary')+'</div>').join('');
   const back = '<a class="crumb" href="#course/'+subject.id+'">返回'+subject.name+'课程目录</a>';
-  const actions = (canResume ? '<a class="btn primary" href="'+resumeHref(current)+'">继续'+(unit?'本单元':'本课')+'练习</a>' :
-    startButton('course/'+course.key+'/'+nextGroup.key,'开始练习 · '+nextGroup.title,'primary','pencil'))+
+  const penLesson = pinyinByKey.get(course.pinyinKey);
+  const handwriting = penLesson ? '<a class="btn primary" href="#pinyin-writing/'+penLesson.key+'">'+icon('pencil')+'本课拼音写字</a>' : '';
+  const actions = handwriting+(canResume ? '<a class="btn primary" href="'+resumeHref(current)+'">继续'+(unit?'本单元':'本课')+'练习</a>' :
+    startButton('course/'+course.key+'/'+nextGroup.key,'开始练习 · '+nextGroup.title,penLesson?'secondary':'primary','pencil'))+
     (course.groups.length>1 && pending ? startButton('course/'+course.key+'/remaining','未答对的题 · '+pending+' 题','secondary') : '')+
     (course.shortAnswers?.some(task=>task.draftKey) ? '<button type="button" class="btn secondary" data-short-answer-jump>写材料简答</button>' : '');
   return pageHead(esc(course.title),subject.name+' · 七年级'+course.term+'册'+
@@ -1692,7 +1697,13 @@ function render(moveFocus = false) {
   document.querySelector('#mistakeBadge').textContent = mistakeIds().length || '';
   if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+courseEntry()+subjectGrid();
   else if (page==='mixed') app.innerHTML = mixedPage(subject);
-  else if (page==='pinyin-writing') app.innerHTML = pageHead('看拼音写词语','用手指、触控笔或鼠标在田字格内书写，写完后核对字形。','<a class="crumb" href="#subject/chinese">返回语文</a>')+'<pinyin-writing></pinyin-writing>';
+  else if (page==='pinyin-writing') {
+    const lesson = pinyinByKey.get(subjectId);
+    if (subjectId && !lesson) app.innerHTML = empty('没有找到这课的词单','请在语文课程目录中选择课文。','book')+'<a class="btn primary" href="#course/chinese">选择语文课文</a>';
+    else app.innerHTML = pageHead('看拼音写词语',lesson ? lesson.label+' · '+lesson.words.length+' 个字词' : '七年级上册 · 按课选择词语，在田字格中书写。',
+      lesson ? '<a class="crumb" href="#course/chinese/'+lesson.key+'">返回本课</a>' : '<a class="crumb" href="#course/chinese">语文课程目录</a>')+
+      (lesson ? '<pinyin-writing lesson="'+lesson.key+'"></pinyin-writing>' : '<pinyin-writing></pinyin-writing>');
+  }
   else if (page==='midterms') app.innerHTML = midtermDirectory(subjectId,courseKey,filterQuery);
   else if (page==='difficulty') app.innerHTML = difficultyPage();
   else if (page==='advanced') app.innerHTML = advancedPage(subject);

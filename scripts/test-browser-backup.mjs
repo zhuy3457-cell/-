@@ -680,3 +680,22 @@ returned.run('location.hash="#midterms/huaian/math"; render()');
 assert.equal(returned.run('JSON.stringify(state.session)'),savedPaper);
 assert.match(returned.run('app.innerHTML'),/已练 2\/2 题 · 待订正 1 题 · 未做 0 题/);
 console.log('江苏 13 市期中选题：'+cityPapers.length+' 组 '+cityPapers.reduce((n,p)=>n+p.ids.length,0)+' 题；课堂卷 '+packs.filter(p=>p.uploaded).reduce((n,p)=>n+p.ids.length,0)+' 题。选卷、原题号、判分、续做、结果和错题已验证。');
+
+const chineseWriting = browser();
+const writingCoverage = JSON.parse(chineseWriting.run(`JSON.stringify(pinyinLessons.map(lesson=>{
+  const course=courseByKey.get(lesson.key);
+  location.hash=course.href;
+  render();
+  const linked=app.innerHTML.includes('href="#pinyin-writing/'+lesson.key+'"');
+  location.hash='#pinyin-writing/'+lesson.key;
+  render();
+  return {number:lesson.number, scope:course.subjectId+'/'+course.term,linked,
+    opens:app.innerHTML.includes('<pinyin-writing lesson="'+lesson.key+'">'),
+    count:lesson.words.length,correct:lesson.words.every(([word,sound],i)=>{
+      const id=lesson.topic+'-'+(i+1);
+      return course.ids.includes(id) && questionById.get(id).correct===word && [...word].length===sound.split(' ').length;
+    })};
+}))`));
+assert.deepEqual(writingCoverage.filter(entry=>entry.number).map(entry=>entry.number),Array.from({length:24},(_,i)=>i+1));
+assert.ok(writingCoverage.every(entry=>entry.scope==='chinese/上' && entry.linked && entry.opens && entry.correct && entry.count>=2));
+console.log('七上语文 24 课和 8 首课外诗的课程入口、词单、拼音格数和题库答案已验证。');

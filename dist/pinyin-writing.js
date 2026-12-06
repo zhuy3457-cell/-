@@ -11,7 +11,10 @@
       try { this.book = JSON.parse(localStorage.getItem(storage)) || {}; } catch { this.book = {}; }
       if (!this.book || typeof this.book !== 'object') this.book = {};
       this.review = this.book.review ??= {};
-      this.group = this.book.group === 'review' || sets[this.book.group] ? this.book.group : 0;
+      const stored = this.book.group;
+      this.group = this.getAttribute('lesson') ||
+        (pinyinByKey.has(stored) || stored === 'review' || Number.isInteger(stored) && sets[stored] ? stored : pinyinLessons[0].key);
+      this.reviewing = this.group === 'review';
       this.drawPage();
     }
     save() {
@@ -19,17 +22,43 @@
       try { localStorage.setItem(storage,JSON.stringify(this.book)); } catch {}
     }
     drawPage() {
-      const reviewWords = sets.flatMap(([,words])=>words).filter(([word])=>Object.hasOwn(this.review, word));
-      const groups = [...sets.map(([name],i)=>({id:i,name})),{id:'review',name:'待复练 · '+reviewWords.length}];
-      this.innerHTML = '<div class="pw-tabs" role="group" aria-label="选择词组">'+groups.map(({name,id})=>
-        '<button type="button" class="btn secondary" aria-pressed="'+(id===this.group)+'">'+name+'</button>').join('')+'</div><div class="pw-sheet"></div>';
-      const tabs = this.querySelectorAll('.pw-tabs button');
-      tabs.forEach((button,i)=>button.onclick=()=>{
-        this.group=groups[i].id; this.save(); this.drawPage(); this.querySelectorAll('.pw-tabs button')[i].focus();
-      });
-      const reviewing = this.group==='review';
-      const words = reviewing ? reviewWords : sets[this.group][1];
-      if (!words.length) this.querySelector('.pw-sheet').textContent='待复练里还没有词语。核对字形后，可以把想再写一遍的词加入这里。';
+      const lesson = pinyinByKey.get(this.group);
+      const catalog = [...pinyinLessons.flatMap(item=>item.words),...sets.flatMap(([,words])=>words)];
+      const allWords = [...new Map(catalog.map(entry=>[entry[0],entry])).values()];
+      const allReview = this.group==='review';
+      const source = allReview ? allWords : lesson?.words ?? sets[this.group][1];
+      const reviewWords = source.filter(([word])=>Object.hasOwn(this.review,word));
+      const reviewing = this.reviewing;
+      const words = reviewing ? reviewWords : source;
+      this.innerHTML = '<div class="pw-controls"><label>选择课文<select aria-label="选择课文"></select></label><div class="pw-tabs" role="group" aria-label="练习模式"></div></div><div class="pw-sheet"></div>';
+      const picker=this.querySelector('select');
+      const addOptions=(label,entries)=>{
+        const group=document.createElement('optgroup');
+        group.label=label;
+        for(const [value,title] of entries){
+          const option=document.createElement('option'); option.value=value; option.textContent=title; group.append(option);
+        }
+        picker.append(group);
+      };
+      pinyinUnits.forEach((title,i)=>addOptions(title,pinyinLessons.filter(item=>item.unit===i).map(item=>[item.key,item.label])));
+      addOptions('其他练习',[...sets.map(([title],i)=>[i,title]),['review','全部待复练']]);
+      picker.value=String(this.group);
+      picker.onchange=()=>{
+        this.group= /^\d$/.test(picker.value) ? Number(picker.value) : picker.value;
+        this.reviewing=this.group==='review'; this.save();
+        const target='#pinyin-writing'+(pinyinByKey.has(this.group) ? '/'+this.group : '');
+        if(location.hash!==target) location.hash=target;
+        else this.drawPage();
+      };
+      const tabs=this.querySelector('.pw-tabs');
+      const reviewLabel=()=> (lesson ? '本课待复练' : '待复练')+' · '+source.filter(([word])=>Object.hasOwn(this.review,word)).length;
+      if(!allReview){
+        tabs.innerHTML='<button type="button" class="btn secondary" aria-pressed="'+!reviewing+'">练写字词</button><button type="button" class="btn secondary" aria-pressed="'+reviewing+'">'+reviewLabel()+'</button>';
+        [...tabs.children].forEach((button,i)=>button.onclick=()=>{
+          this.reviewing=Boolean(i); this.drawPage(); this.querySelectorAll('.pw-tabs button')[i].focus();
+        });
+      } else tabs.textContent='全部待复练 · '+words.length;
+      if (!words.length) this.querySelector('.pw-sheet').textContent='这里还没有待复练的词。写完一个词、核对字形后，就可以把它加入复练。';
       for (const [word,pinyin,hint] of words) {
         const card=document.createElement('section');
         card.className='pw-card';
@@ -80,11 +109,11 @@
         action.onclick=()=>{
           if (reviewing) {
             delete this.review[word];
-            this.save(); this.drawPage(); this.querySelector('.pw-tabs button:last-child').focus();
+            this.save(); this.drawPage(); (this.querySelector('.pw-tabs button:last-child') || this.querySelector('select')).focus();
           } else {
             this.review[word]=Array.from(word,()=>[]);
             this.save(); action.disabled=true; action.textContent='已加入待复练';
-            tabs[tabs.length-1].textContent='待复练 · '+Object.keys(this.review).length;
+            tabs.lastElementChild.textContent=reviewLabel();
           }
         };
       }

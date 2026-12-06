@@ -120,6 +120,17 @@ const courseCatalog = (() => {
     makeCourse(key, title, '根据原句或情境提示默写。', [writingGroup(ids)],
       [term === '上' ? 'dictation-upper' : 'dictation-lower']));
 
+  const priorChinese = [...chinese, ...poemCourses('上')];
+  const chineseByKey = new Map(priorChinese.map(course=>[course.key,course]));
+  const chineseReading = pinyinLessons.map(lesson=>{
+    const prior = chineseByKey.get(lesson.key);
+    const group = fullGroup(lesson.topic,'拼音写字 · 填写字词');
+    return {...makeCourse(lesson.key,lesson.label,prior?.description ?? '先看拼音练写，再对照字形复习本课词语。',
+      [...(prior?.groups ?? []),group],prior?.studyKeys,prior?.sources),pinyinKey:lesson.key};
+  });
+  const otherChinese = priorChinese.filter(course=>!pinyinByKey.has(course.key))
+    .map(course=>({...course,pinyinKey:pinyinCourseParents.get(course.key)}));
+
   const [calculation, models] = publicStudyCollections.math;
   const math = [
     makeCourse('rational-numbers', '有理数', '练习数轴、绝对值与有理数运算。', [
@@ -198,7 +209,7 @@ const courseCatalog = (() => {
       textbook:{unit:title,page}};
   }));
   const namedCourses = {
-    chinese: {上: [...chinese, ...poemCourses('上')], 下: poemCourses('下')},
+    chinese: {上: [...chineseReading,...otherChinese], 下: poemCourses('下')},
     math: {上: math},
     english: {上: [...english,...englishWorksheets]},
     civics: {上: civicsReviewModules.map(module=>({
