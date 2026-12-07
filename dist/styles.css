@@ -487,3 +487,40 @@ pinyin-writing{display:block;max-width:840px}
 .pw-controls label{display:grid;gap:6px;font-weight:650;max-width:100%}
 .pw-controls select{width:100%;max-width:29rem;min-height:44px;padding:8px 32px 8px 12px;border-radius:10px;border:1px solid var(--line);background-color:white;color:var(--ink);font:inherit}
 .pw-controls .pw-tabs{margin:0}
+
+#accountResumePanel .resume-intro{flex:1 1 22rem;min-width:0}
+.resume-title{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.resume-state{border-radius:1rem;background:#f1f1f6;color:#535365;padding:.2rem .65rem;font-size:.875rem}
+.resume-state.enabled{background:#e4f4ed;color:#20593d}
+#accountResumePanel .resume-intro p{max-width:48em;margin-top:.55rem;font-size:.9375rem}
+@media(max-width:570px){
+  #accountResumePanel .saved-actions{width:100%}
+  #accountResumePanel .saved-actions .btn{flex:1 1 auto;min-height:44px}
+}
+
+.explanation-clip{margin-top:.7rem;color:#503a9e}.explanation-clip summary{cursor:pointer;padding:.45rem 0}.explanation-clip video{display:block;width:min(100%,40rem);aspect-ratio:16/9;margin-top:.5rem;background:#171627;border-radius:8px}
+study-explainer{display:block;max-width:42rem;color:var(--ink)}
+.review-stage{background:#f4f3fc;border-radius:12px;padding:1rem;margin:.5rem 0}
+.review-stage strong{color:#50429c}.review-stage .review-caption{font-size:1.12rem;line-height:1.7;white-space:pre-wrap}
+.review-controls{display:flex;gap:.5rem;flex-wrap:wrap}.review-controls button{min-height:44px}
+
+.mistake-row .explanation-clip>summary,.record-question>.explanation-clip>summary{width:fit-content;box-sizing:border-box;min-height:44px;align-content:center;padding:.6rem 1rem;background:#eeeafa;color:#45328c;border-radius:.65rem;font-weight:650}
+.explanation-clip>summary:focus-visible{outline:3px solid #5944aa;outline-offset:2px}
+
+/* Frosted navigation and light-catching surfaces; study content keeps its own paper. */
+@media screen {
+  body{background:radial-gradient(ellipse at 12% 4%,#dfdefe 0,transparent 38rem),radial-gradient(ellipse at 92% 24%,#d4f2f0 0,transparent 35rem),linear-gradient(145deg,#f7f7ff,#f0f4fb 70%,#f8f1fe);background-color:#f2f4fb}
+  .sidebar,.topbar{background:#f6f7fe;border-color:#cfd3e5;box-shadow:inset 0 1px #fff,0 4px 20px #283c7009}
+  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+    .sidebar,.topbar{background:linear-gradient(125deg,#ffffffcf,#f2f5ffac);-webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%)}
+  }
+  .sidebar nav a[aria-current]{background:linear-gradient(145deg,#fff,#e5e0fe 80%);box-shadow:inset 0 0 0 1px #ffffffdf,0 2px 8px #382e6421;color:#493394}
+  .home-page .hero{background:radial-gradient(ellipse at 73% 0%,#c9f6eea8,transparent 58%),linear-gradient(118deg,#fffc 6%,#ebe3ffd9 52%,#cfdefcd9);border-color:#fffffff0;box-shadow:inset 0 2px 1px #ffffffe6,inset 0 -1px 1px #adb5d674,0 8px 26px #302c6510}
+  .home-page .hero::after{content:"";position:absolute;pointer-events:none;z-index:-1;inset:-65% -12% 36% 42%;transform:rotate(-15deg);border-radius:50%;border-bottom:2px solid #ffffffb8;box-shadow:0 9px 22px #fff8,inset 0 -8px 20px #ffffff91}
+  .subject-card,.metric,.backup-panel,.midterm-filters,.row,.search{background:linear-gradient(134deg,#ffffffed,#f8f9ffcc);border-color:#cfd4e5;box-shadow:inset 0 1px 1px white,0 3px 12px #2829520a}
+  .btn.primary,.logo{background:linear-gradient(165deg,#785ee1 0%,#6348cb 44%,#4932ae 100%);color:white;box-shadow:inset 0 1px 2px #ffffff7a,0 3px 9px #4d3c962d}
+  .btn.secondary{background:linear-gradient(155deg,#fff,#f0effbcf);box-shadow:inset 0 1px 1px white}
+  .question,.pw-sheet{background:#fff}
+  @media(max-width:860px){.sidebar{border-radius:19px 19px 0 0;border-top:1px solid white;box-shadow:0 -4px 18px #30396115}}
+  @media(prefers-reduced-transparency:reduce){body{background:#f4f5fa}.sidebar,.topbar,.subject-card,.metric,.backup-panel,.midterm-filters,.row,.search{background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none}.home-page .hero::after{display:none}}
+}

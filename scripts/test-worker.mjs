@@ -1378,3 +1378,70 @@ test('history follow-up questions ship their source materials before grading',as
   assert.match(grade.results[2].answer_diagram.url,/answer-history-qin-officers\.webp$/);
   assert.match(grade.results[3].answer_diagram.url,/answer-history-han-rent\.webp$/);
 });
+
+test('account resume is opt-in, owner-scoped and rejects stale concurrent writes',async ()=>{
+  const url='/api/account-resume', owner='synthetic-mobile-a', other='synthetic-tablet-b';
+  const field=url+'?field='+encodeURIComponent('r:酝酿');
+  assert.equal((await request(url)).status,401);
+  const a=await (await request(url,{owner})).json();
+  const b=await (await request(url,{owner:other})).json();
+  assert.notEqual(a.account,b.account);
+  assert.deepEqual(a.fields,{});
+  const post=(base,value,tag=a.account,sharedOwner=owner,source=origin)=>request(field,{
+    owner:sharedOwner,method:'POST',headers:{Origin:source,'Content-Type':'application/json','X-Suxue-Account':tag},
+    body:JSON.stringify({base,value})});
+  assert.equal((await post(null,[[],[]],a.account,other)).status,403);
+  assert.equal((await post(null,[[],[]],'')).status,403);
+  assert.equal((await post(null,[[],[]],a.account,owner,'https://other.test')).status,403);
+  const created=await (await post(null,[[],[]])).json();
+  assert.match(created.digest,/^[a-f0-9]{64}$/);
+  assert.equal((await post(null,true)).status,409);
+  const mastered=await (await post(created.digest,true)).json();
+  assert.equal((await post(created.digest,[[],[]])).status,409);
+  assert.equal((await post(mastered.digest,{})).status,400);
+  assert.equal((await request(field,{owner:other})).status,404);
+  assert.equal((await request(field,{owner:other,headers:{'X-Suxue-Account':a.account}})).status,403);
+  assert.equal((await request('/api/study-sync',{owner:other,headers:{'X-Suxue-Account':a.account}})).status,403);
+  assert.equal((await (await request(field,{owner})).json()).value,true);
+  assert.equal((await (await request(url,{owner})).json()).fields['r:酝酿'],mastered.digest);
+  assert.equal((await request(url+'?field=shortAnswerDrafts',{owner})).status,400);
+});
+
+test('private SQLite backup v3 restores only one owner, repeats safely and rolls back conflicts',async t=>{
+  const {mkdtemp,rm,readFile,writeFile}=await import('node:fs/promises');
+  const {tmpdir}=await import('node:os');
+  const {execFileSync}=await import('node:child_process');
+  const dir=await mkdtemp(join(tmpdir(),'resume-migration-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const old=join(dir,'source.db'), target=join(dir,'target.db'), file=join(dir,'owner.json');
+  const setup=path=>{
+    const db=new DatabaseSync(path);
+    for (const name of migrations) db.exec(readFileSync(join(output,'drizzle',name),'utf8'));
+    return db;
+  };
+  const priv=setup(old), dest=setup(target);
+  t.after(()=>{priv.close(); dest.close();});
+  const lesson=JSON.stringify('spring'), digest=createHash('sha256').update(lesson).digest('hex');
+  const insert='INSERT INTO study_resume_fields(owner_id,field,payload,digest) VALUES(?,?,?,?)';
+  priv.prepare(insert).run('source','lesson',lesson,digest);
+  priv.prepare(insert).run('different','group',lesson,digest);
+  const migrate=(mode,db,owner)=>execFileSync(process.execPath,[join(root,'scripts/migrate-study-data.mjs'),mode,db,owner,file],{stdio:'pipe'});
+  migrate('export',old,'source');
+  const data=JSON.parse(await readFile(file,'utf8'));
+  assert.equal(data.version,3);
+  assert.deepEqual(data.resume,[{field:'lesson',digest,payload:lesson}]);
+  migrate('import',target,'new');
+  migrate('import',target,'new');
+  assert.equal(dest.prepare('SELECT count(*) n FROM study_resume_fields WHERE owner_id=?').get('new').n,1);
+  const second=JSON.stringify('rain');
+  data.resume.unshift({field:'group',digest,payload:lesson});
+  data.resume[1].digest=createHash('sha256').update(second).digest('hex');
+  data.resume[1].payload=second;
+  await writeFile(file,JSON.stringify(data));
+  assert.throws(()=>migrate('import',target,'new'),/冲突/);
+  assert.deepEqual([...dest.prepare('SELECT field,payload FROM study_resume_fields').iterate()].map(r=>[r.field,r.payload]),[['lesson',lesson]]);
+  for (const version of [1,2]) {
+    await writeFile(file,JSON.stringify({format:data.format,version,records:[],favorites:[]}));
+    migrate('import',target,'new');
+  }
+});

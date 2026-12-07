@@ -66,6 +66,7 @@ function save() {
     rememberPractice();
     localStorage.setItem(storageKey, JSON.stringify(state));
     storageFailed = false;
+    accountResume.schedule();
   }
   catch { storageFailed = true; }
 }
@@ -392,7 +393,8 @@ function publicStudyShortcuts() {
 }
 function home() {
   const daily = state.attempts.filter(item=>item.date===dateKey() && isActiveQuestion(item.id));
-  const resumable = [...new Set([resumablePractice('practice'),savedOrdinaryPractice(),
+  const single = state.session?.key.startsWith('paper-item/') && canResumePractice(state.session) ? state.session : null;
+  const resumable = [...new Set([single,resumablePractice('practice'),savedOrdinaryPractice(),
     resumablePractice('mistakes')].filter(Boolean))];
   const continuation = resumable.length ? '<section class="home-resume" aria-labelledby="homeResumeTitle">'+
     '<h2 class="group-title" id="homeResumeTitle">继续练习</h2><div class="home-resume-grid">'+resumable.map(session=>
@@ -446,7 +448,7 @@ function midtermDirectory(city, subject, filterQuery = '') {
         return '<li><button type="button" class="paper-item" data-start="paper-item/'+paper.key+'/'+id+'"><strong>'+status+'</strong> '+esc(q.stage?.startsWith('原卷第') ? q.stage+' · '+q.prompt : q.prompt)+'</button></li>';
       }).join('')+'</ol></details>';
     return '<article class="row midterm-row"><div class="paper-heading"><p>'+esc(subtitle)+'</p><h3>'+esc(paper.title)+'</h3><p>'+
-      paper.ids.length+' 道练习 · '+esc(paper.range)+(continuing?' · 已答 '+saved.answers.length+' 道':'')+'</p></div>'+progress+
+      (paper.uploaded?'已收录 ':'节选改编 ')+paper.ids.length+' 道练习 · '+esc(paper.range)+(continuing?' · 已答 '+saved.answers.length+' 道':'')+'</p></div>'+progress+
       startButton(key,action,'primary')+'</article>';
   }).join('');
   const cityPapers = entries.filter(paper=>!paper.uploaded);
@@ -918,7 +920,7 @@ function mistakePage(subject, correctedView = false) {
     const question = questionById.get(id);
     const topic = topicByKey.get(question.topic);
     const status = correctedView ? '最近答对于 '+esc(corrected.get(id)) : '已错 '+state.mistakes[id].count+' 次';
-    return '<article class="row mistake-row"><div><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · '+status+'</p></div>'+
+    return '<article class="row mistake-row"><div><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · '+status+'</p>'+explanationVideo(question)+'</div>'+
       startButton('one/'+id,'重做这题','secondary','',href)+'</article>';
   }).join('');
   return heading+'<div class="section-head mistake-heading"><h2>'+(correctedView?'已订正':'待复练')+' · '+ids.length+' 题</h2><div class="saved-actions">'+actions+
@@ -1093,22 +1095,24 @@ function studyBackup() {
     '<p class="backup-status" id="studyBackupStatus" role="status">'+esc(backupNotice.replaceAll('。','。\n').trimEnd())+'</p></section>';
 }
 function studySyncPanel() {
-  if (location.protocol!=='https:') return '';
+  if (location.protocol!=='https:' || document.documentElement?.hasAttribute('data-offline')) return '';
   const signIn = syncNeedsSignIn ? '<a class="btn secondary" href="/signin-with-chatgpt?return_to=%2F%23stats" target="_top">用 ChatGPT 账号登录</a>' : '';
-  return '<section class="backup-panel"><div><h2>跨设备同步</h2>'+
+  return '<section class="backup-panel"><div><h2>手动同步答题记录</h2>'+
     '<p>用同一 ChatGPT 账号同步答题记录、错题和收藏。换设备后也可在这里同步。</p></div>'+
     '<div class="saved-actions">'+signIn+'<button class="btn secondary" type="button" data-study-sync '+(syncingStudy?'disabled':'')+
     '>'+(syncingStudy?'正在同步…':'同步学习记录')+'</button></div>'+
     '<p class="backup-status" role="status">'+esc(syncNotice)+'</p></section>';
 }
-async function syncStudyRecords() {
+async function syncStudyRecords(account='') {
   if (syncingStudy) return;
   syncingStudy = true;
   syncNotice = '';
   syncNeedsSignIn = false;
-  render();
+  if (!account) render();
   async function requestSync(path,options) {
-    const response = await fetch(path,options);
+    if (account && !accountResume.allowed(account)) throw new Error('本机已停止账号续答。');
+    const request=account ? {...options,headers:{...options?.headers,'X-Suxue-Account':account}} : options;
+    const response = await fetch(path,request);
     if (response.status===401 || response.redirected) {
       syncNeedsSignIn = true;
       throw new Error('请先用同一 ChatGPT 账号登录，再同步。');
@@ -1142,15 +1146,18 @@ async function syncStudyRecords() {
       await requestSync('/api/study-favorites',post({legacy:[],changes:changes.slice(start,start+200)}));
     }
     const {favorites} = await requestSync('/api/study-favorites');
+    if (account && !accountResume.allowed(account)) return false;
     const before = state.attempts.length;
     mergeBackup({...backup,attempts,favorites:[]});
     applyCloudFavorites(favorites,changes);
+    if (storageFailed) throw new Error('本机无法保存账号记录，请检查浏览器存储。');
     syncNotice = '同步完成。上传 '+uploaded+' 条答题记录，下载 '+(state.attempts.length-before)+' 条。当前收藏 '+favoriteIds().length+' 道。';
+    return true;
   } catch (error) {
     syncNotice = error instanceof SyntaxError || error instanceof TypeError ? '暂时无法同步，请稍后重试。' : error.message;
   } finally {
     syncingStudy = false;
-    if (/^#(?:stats|favorites|record)(?:\/|$)/.test(location.hash)) render();
+    if (!account && /^#(?:stats|favorites|record)(?:\/|$)/.test(location.hash)) render();
   }
 }
 function priorityReview() {
@@ -1218,8 +1225,8 @@ function recordPage(encodedRef, subject, page) {
   return '<section class="quiz">'+back+'<article class="question record-question">'+
     '<p>'+esc(item.date)+' · '+esc(topic.subject.name)+' · '+esc(topic.title)+' <span class="result-status '+(item.ok?'is-correct':'is-wrong')+'">'+
     (item.ok?'本次答对':'本次答错')+'</span></p><h1>'+esc(question.prompt)+'</h1>'+
-    readingMaterial(question,true)+options+'<div class="feedback"><p><b>正确答案</b>　'+esc(question.correct)+'</p>'+
-    answerExplanation(question)+'</div>'+
+    explanationVideo(question)+readingMaterial(question,true)+options+'<div class="feedback"><p><b>正确答案</b>　'+esc(question.correct)+'</p>'+
+    answerExplanation(question,null,false)+'</div>'+
     '<div class="actions">'+actions+lessonLink(question.topic)+'</div></article></section>';
 }
 
@@ -1229,7 +1236,7 @@ function statsPage(subject, page) {
   const days = new Set(attempts.map(a => a.date));
   return pageHead('学习记录','点开答题明细可以回看题目、正确答案和解析。',homeLink)+
     '<div class="metrics">'+metric('累计作答',attempts.length+' 题','violet','pencil')+metric('整体正确率',percent(right.length,attempts.length),'green','target')+metric('练习天数',days.size+' 天','orange','chart')+'</div>'+
-    studyBackup()+studySyncPanel()+historyList(subject,page)+priorityReview()+'<div class="section-head"><h2>分科进度</h2></div><div class="topic-list">'+activeSubjects.map(subject => {
+    accountResume.panel()+studySyncPanel()+studyBackup()+historyList(subject,page)+priorityReview()+'<div class="section-head"><h2>分科进度</h2></div><div class="topic-list">'+activeSubjects.map(subject => {
       const tried = attempts.filter(a=>questionById.get(a.id)?.subject===subject.id);
       const success = tried.filter(a=>a.ok);
       const distinct = new Set(success.map(a=>a.id)).size;
@@ -1644,16 +1651,26 @@ function controlAnswerAnimation(button) {
   }
 }
 
-function answerExplanation(question) {
+const explanationClips = new Map([
+  ['mid26-qingjiangpu-math-1','explain-direction.mp4'],
+  ['mid26-qingjiangpu-math-3','explain-score.mp4']
+]);
+function explanationVideo(question) {
+  return '<details class="explanation-clip"><summary>看视频讲解 · 普通话配音</summary><study-explainer data-question="'+esc(question.id)+'"></study-explainer></details>';
+}
+function answerExplanation(question,answer,withVideo=true) {
+  const key=String(answer?.raw ?? '').normalize('NFKC').trim().replace(/^\+(?=\d)/,'').replace(/^(\d+)\s*分$/,'$1');
+  const hint=answer?.ok===false && question.wrongHints && Object.hasOwn(question.wrongHints,key) ? question.wrongHints[key] : '';
   const summary = question.explanation?.trim();
   const groups = question.solution ?? [];
-  if (!summary && !groups.length && !question.answerDiagram) return '';
+  if (!summary && !groups.length && !question.answerDiagram) return withVideo ? explanationVideo(question) : '';
   const title = groups.length ? '解题思路与步骤' : '解题思路';
   const parts = groups.map(({title:heading,lines})=>'<section class="solution-part"><h3>'+esc(heading)+'</h3>'+
     '<ol>'+lines.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ol></section>').join('');
   return '<section class="worked-solution"><h2>'+title+'</h2>'+
+    (hint?'<p class="answer-hint"><strong>订正提示</strong>　'+esc(hint)+'</p>':'')+
     (summary?'<p class="solution-overview">'+esc(summary)+'</p>':'')+
-    parts+(question.answerFrames ? answerAnimation(question) : diagramFigure(question.answerDiagram))+'</section>';
+    parts+(withVideo?explanationVideo(question):'')+(question.answerFrames ? answerAnimation(question) : diagramFigure(question.answerDiagram))+'</section>';
 }
 function worksheetModule(session) {
   const [kind, key, group] = (session?.key ?? '').split('/');
@@ -1704,7 +1721,7 @@ function quizPage() {
       const item = paper.get(question.id);
       const number = paperResult && question.stage?.startsWith('原卷第') ? question.stage : '第 '+(index+1)+' 题';
       const title = item ? item+' · '+worksheetPrompt(question) : number+' · '+question.prompt;
-      return '<li data-correct="'+answer.ok+'"><details '+(answer.ok?'':'open')+'><summary><span class="result-status '+(answer.ok?'is-correct':'is-wrong')+'">'+(answer.ok?'答对':'答错')+'</span>'+esc(title)+'</summary>'+readingMaterial(question,hasQuestionVisual(question))+comparison+answerExplanation(question)+'<div class="result-actions">'+favoriteButton(question.id)+lessonLink(question.topic)+'</div></details></li>';
+      return '<li data-correct="'+answer.ok+'"><details '+(answer.ok?'':'open')+'><summary><span class="result-status '+(answer.ok?'is-correct':'is-wrong')+'">'+(answer.ok?'答对':'答错')+'</span>'+esc(title)+'</summary>'+readingMaterial(question,hasQuestionVisual(question))+comparison+answerExplanation(question,answer)+'<div class="result-actions">'+favoriteButton(question.id)+lessonLink(question.topic)+'</div></details></li>';
     }).join('');
     return '<section class="quiz">'+pageHead('练习完成',esc(s.label),back)+'<div class="metrics">'+metric('已作答',s.ids.length+' 题','violet','pencil')+metric(fromMistakes?'本轮订正':'答对',right+' 题','green','check')+metric(fromMistakes?'本轮待复练':'正确率',fromMistakes?wrong+' 题':percent(right,s.ids.length),'orange','target')+'</div><div class="actions">'+(paperResult && wrong ? nextAction+retry : retry+nextAction)+'</div>'+
       '<section class="result-review" id="answerReview" data-result-view="'+view+'"><div class="section-head result-review-head"><h2 class="group-title">本组答题回顾</h2>'+filter+'</div><ul id="answerReviewList">'+overview+'</ul></section></section>';
@@ -1731,7 +1748,7 @@ function quizPage() {
     : (submitted.ok ? '' : '<p><b>你的答案</b>　'+esc(submitted.raw)+'</p>')+
       '<p><b>正确答案</b>　'+esc(q.correct)+'</p>' : '';
   const feedback = submitted ? '<section class="feedback '+(submitted.ok?'good':'bad')+'" id="feedback" aria-labelledby="feedbackTitle" tabindex="-1">'+
-    '<h2 id="feedbackTitle">'+(submitted.ok?'答对了':'答错了，已加入错题本')+'</h2>'+comparison+answerExplanation(q)+
+    '<h2 id="feedbackTitle">'+(submitted.ok?'答对了':'答错了，已加入错题本')+'</h2>'+comparison+answerExplanation(q,submitted)+
     lessonLink(q.topic,'crumb feedback-lesson')+'</section>' : '';
   const submitButton = submitted
     ? '<button type="button" class="btn primary" id="nextQuestion">'+(s.index+1===s.ids.length?'查看结果':'下一题')+'</button>'
@@ -1861,6 +1878,11 @@ app.addEventListener('click',event => {
     document.querySelector('#studyBackupStatus').textContent = backupNotice;
   } else if (button.dataset.backup === 'import') {
     document.querySelector('#studyBackupInput').click();
+  } else if (button.dataset.resumeChoice) {
+    accountResume.choose(Number(button.dataset.row),button.dataset.resumeChoice);
+  } else if (button.dataset.resumeAction) {
+    if (button.dataset.resumeAction==='off') accountResume.off();
+    else accountResume.sync(button.dataset.resumeAction==='on',null,true);
   } else if (button.dataset.studySync !== undefined) {
     syncStudyRecords();
   } else if (button.dataset.option !== undefined) {
@@ -2232,3 +2254,4 @@ for (const question of allQuestions) {
 
 if (rememberPractice()) save();
 render();
+accountResume.init();

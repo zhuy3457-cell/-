@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
@@ -9,7 +10,7 @@ assert.ok(['export','import'].includes(mode) && database && owner && backup,
 const columns = ['attempt_ref','question_id','subject_id','term','correct','study_date','submitted_at',
   'homework_prompt','homework_reference','homework_explanation'];
 const format = 'suxue-d1-owner-backup';
-const schemaVersion = 2;
+const schemaVersion = 3;
 const favoriteColumns = ['event_ref','question_id','selected'];
 const favoriteSelect = 'SELECT '+favoriteColumns.join(', ')+' FROM study_favorite_events WHERE owner_id = ? ORDER BY rowid';
 const select = 'SELECT '+columns.join(', ')+' FROM study_attempts WHERE owner_id = ?';
@@ -19,11 +20,13 @@ try {
     const records = db.prepare(select+' ORDER BY rowid').all(owner);
     const hasFavorites = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='study_favorite_events'").get();
     const favorites = hasFavorites ? db.prepare(favoriteSelect).all(owner) : [];
-    await writeFile(backup,JSON.stringify({format,version:schemaVersion,records,favorites},null,2)+'\n',{flag:'wx',mode:0o600});
-    console.log('已导出 '+records.length+' 条作答和 '+favorites.length+' 条收藏变更。');
+    const hasResume=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='study_resume_fields'").get();
+    const resume=hasResume ? db.prepare('SELECT field,digest,payload FROM study_resume_fields WHERE owner_id=? ORDER BY field').all(owner) : [];
+    await writeFile(backup,JSON.stringify({format,version:schemaVersion,records,favorites,resume},null,2)+'\n',{flag:'wx',mode:0o600});
+    console.log('已导出 '+records.length+' 条作答和 '+favorites.length+' 条收藏变更、'+resume.length+' 项续答。');
   } else {
     const data = JSON.parse(await readFile(backup,'utf8'));
-    assert.ok(data?.format===format && [1,schemaVersion].includes(data.version) && Array.isArray(data.records),'备份格式不受支持');
+    assert.ok(data?.format===format && [1,2,schemaVersion].includes(data.version) && Array.isArray(data.records),'备份格式不受支持');
     assert.ok(data.records.every(row=>row && columns.slice(0,4).every(key=>typeof row[key]==='string' && row[key].length)
       && ['上','下'].includes(row.term) && [0,1].includes(row.correct) && /^\d{4}-\d{2}-\d{2}$/.test(row.study_date)
       && Number.isSafeInteger(row.submitted_at) && row.submitted_at>=0
@@ -33,6 +36,12 @@ try {
       favoriteColumns.slice(0,2).every(key=>typeof row[key]==='string' && row[key].length) &&
       [0,1].includes(row.selected)) &&
       new Set(favorites.map(row=>row.event_ref)).size===favorites.length,'收藏备份格式错误');
+    const resume=data.version<3 ? [] : data.resume;
+    assert.ok(Array.isArray(resume) && resume.every(row=>row && typeof row.field==='string' && row.field.length<=550 &&
+      /^(?:cursor|group|lesson|legacy|s:(?:practice|mistakes|paper(?:-item)?\/[A-Za-z0-9._~%/-]+)|f:[a-f0-9]{32}|[ir]:\p{Script=Han}{1,64})$/u.test(row.field) &&
+      typeof row.payload==='string' && Buffer.byteLength(row.payload)<=1400000 && JSON.parse(row.payload)!==null &&
+      createHash('sha256').update(row.payload).digest('hex')===row.digest) &&
+      new Set(resume.map(row=>row.field)).size===resume.length,'续答备份格式错误');
     const count = data.records.length;
     const existing = db.prepare(select+' AND attempt_ref = ?');
     const insert = db.prepare('INSERT INTO study_attempts (owner_id, '+columns.join(', ')+') VALUES ('+
@@ -66,6 +75,16 @@ try {
             throw new Error('收藏编号存在冲突，已取消导入。');
           }
           if (!previous) favoriteAdded += Number(add.run(owner,...favoriteColumns.map(column=>row[column])).changes);
+        }
+      }
+      if (resume.length) {
+        const get=db.prepare('SELECT digest,payload FROM study_resume_fields WHERE owner_id=? AND field=?');
+        const add=db.prepare('INSERT INTO study_resume_fields(owner_id,field,digest,payload) VALUES(?,?,?,?)');
+        for (const row of resume) {
+          const previous=get.get(owner,row.field);
+          if (previous && (previous.digest!==row.digest || previous.payload!==row.payload))
+            throw new Error('续答进度存在冲突，整次导入已回滚。');
+          if (!previous) add.run(owner,row.field,row.digest,row.payload);
         }
       }
       db.exec('COMMIT');

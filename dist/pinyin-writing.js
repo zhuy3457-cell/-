@@ -97,12 +97,18 @@ function restorePinyinWritingSnapshot(incoming) {
       this.drawPage();
       if (this.getAttribute('lesson') && (this.group!==stored || this.book.recentLesson!==this.group)) this.save();
     }
+    acceptAccountBook(book) {
+      this.book=book;
+      this.review=book.review;
+      this.drawPage();
+    }
     save() {
       this.book.group = this.group;
       if (pinyinByKey.has(this.group)) this.book.recentLesson = this.group;
       try {
         if (this.readFailed) throw new Error('本机状态无法读取');
         localStorage.setItem(pinyinWritingStorage,JSON.stringify(this.book));
+        accountResume.schedule();
         this.querySelector('.pw-status').textContent = '';
       } catch {
         this.querySelector('.pw-status').textContent = '笔迹或复练状态无法保存，请先检查浏览器存储。';
@@ -187,12 +193,12 @@ function restorePinyinWritingSnapshot(incoming) {
           let active=null;
           canvas.onpointerdown=e=>{
             if(active!==null || e.button!==0)return;
-            active=e.pointerId; canvas.setPointerCapture(active);
+            active=e.pointerId; this.hasPointerDown=true; canvas.setPointerCapture(active);
             if (!reviewing) this.book[word] = strokes;
             strokes[i].push([point(e)]);paint();refresh();
           };
           canvas.onpointermove=e=>{if(active===e.pointerId){strokes[i].at(-1).push(point(e));paint();}};
-          canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>{if(active===e.pointerId){active=null;this.save();}};
+          canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>{if(active===e.pointerId){active=null;this.hasPointerDown=false;this.save();}};
           undo.onclick=()=>{strokes[i].pop();paint();refresh();this.save();};
           clear.onclick=()=>{strokes[i]=[];paint();refresh();this.save();};
           paint();

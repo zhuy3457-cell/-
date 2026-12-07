@@ -22,7 +22,7 @@ function browser(fetch, saved = new Map(), scripts = sources) {
   const context = vm.createContext({
     document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:searchNodes.get(selector)??node,getElementById:()=>null},
     window:{addEventListener(){},scrollTo(){}},location:{hash:'#home',protocol:fetch?'https:':'file:'},
-    crypto:webcrypto,fetch,URLSearchParams,
+    crypto:webcrypto,fetch,URLSearchParams,TextEncoder,setTimeout:()=>1,clearTimeout(){},
     localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)}
   });
   context.history = {replaceState(_state,_title,hash){context.location.hash=hash;}};
@@ -127,7 +127,7 @@ assert.match(practice.run('quizPage()'),/本组答题回顾.*解题思路与步�
 for (const id of ['classroom-u4-welcome-reading-1','chinese-weekend-two-review-1','geo-124-weather-day']) {
   const html = practice.run('answerExplanation(questionById.get('+JSON.stringify(id)+'))');
   assert.match(html,/<h2>解题思路<\/h2><p class="solution-overview">.+<\/p>/s);
-  assert.doesNotMatch(html,/<details/);
+  assert.doesNotMatch(html.split('<details class="explanation-clip"')[0],/<details/);
 }
 assert.match(practice.run('answerExplanation(questionById.get("history-qin-han-evidence-6"))'),/沿箭头读年代/);
 console.log('全科答后思路覆盖，数学步骤、知识题解释、默写提示和讲评配图已验证。');
@@ -633,7 +633,7 @@ for (const {key,ids,uploaded} of packs) {
   if (!uploaded) assert.match(midterms.run('quizPage()'),/原卷第/);
 }
 midterms.run('state.session=null; state.practiceArchive={}');
-assert.match(midterms.run('location.hash="#midterms/huaian/math?format=preview&answer=included"; render(); app.innerHTML'),/市卷选题 · 1 组.*清江浦中学.*2 道练习.*开始答题/s);
+assert.match(midterms.run('location.hash="#midterms/huaian/math?format=preview&answer=included"; render(); app.innerHTML'),/市卷选题 · 1 组.*清江浦中学.*节选改编 2 道练习.*开始答题/s);
 midterms.handlers.get('submit')({preventDefault(){},target:{id:'midtermFilter',
   elements:{city:{value:'huaian'},subject:{value:'math'},keyword:{value:' 清江浦 '}}}});
 const examBack = midterms.run('location.hash="#"+location.hash; render(); location.hash');
@@ -968,3 +968,103 @@ restoreOn(failedClear,clearedBackup);
 failedClear.context.draftId=clearedKey;
 assert.equal(failedClear.run('state.clearedDrafts[draftId]'),true);
 console.log('拼音恢复明细、重复导入提示、草稿清空标记读取失败及重试均已验证。');
+
+const cloudFields = new Map();
+const accountTag = 'a'.repeat(64);
+const activity = [];
+let cloudAccount = accountTag;
+const resumeFetch=async(path,options={})=>{
+  const method=options.method || 'GET';
+  activity.push([path,method]);
+  if (options.headers?.['X-Suxue-Account'] && options.headers['X-Suxue-Account']!==cloudAccount)
+    return Response.json({error:'登录账号已更换。'},{status:403});
+  if (!path.startsWith('/api/account-resume')) {
+    if (path==='/api/study-sync') return Response.json(method==='POST'?{added:0}:{attempts:[],next:null});
+    return Response.json(method==='POST'?{saved:true}:{favorites:[]});
+  }
+  const field=new URL(path,'https://school.example').searchParams.get('field');
+  if (!field) return Response.json({account:cloudAccount,fields:Object.fromEntries([...cloudFields].map(([k,row])=>[k,row.digest]))});
+  const existing=cloudFields.get(field);
+  if (method==='GET') return Response.json({...existing,account:cloudAccount});
+  const {base,value}=JSON.parse(options.body);
+  if ((existing?.digest??null)!==base) return Response.json({error:'stale'},{status:409});
+  const digest=Buffer.from(await webcrypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))).toString('hex');
+  cloudFields.set(field,{digest,value});
+  return Response.json({account:cloudAccount,digest});
+};
+function cloudBrowser(saved=new Map()) {
+  const device=browser(resumeFetch,saved);
+  return device;
+}
+const phone=cloudBrowser(), pad=cloudBrowser();
+fillBackupSource(phone);
+assert.deepEqual(activity,[]);
+await phone.run('accountResume.sync(true)');
+assert.match(phone.run('accountResume.panel()'),/关闭本机账号续答/);
+assert.ok(cloudFields.has('s:paper/qingjiangpu-math'));
+assert.ok(cloudFields.has('i:酝酿') && cloudFields.has('r:酝酿'));
+assert.ok(!JSON.stringify([...cloudFields.values()]).includes('合成简答草稿'));
+await pad.run('accountResume.sync(true)');
+assert.equal(pad.run('savedPaperPractice("paper/qingjiangpu-math").index'),0);
+assert.equal(pad.run('readPinyinWritingSnapshot().recentLesson'),'spring');
+assert.deepEqual(JSON.parse(pad.run('JSON.stringify(readPinyinWritingSnapshot().review)')),portable.pinyinWriting.review);
+pad.run('location.hash="#midterms";start("paper/qingjiangpu-math");');
+pad.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
+editAnswer(pad,'95');
+await pad.run('accountResume.sync()');
+await phone.run('accountResume.sync()');
+assert.equal(phone.run('savedPaperPractice("paper/qingjiangpu-math").selected'),'95');
+phone.run('location.hash="#midterms"; start("paper/qingjiangpu-math");');
+editAnswer(phone,'96');
+editAnswer(pad,'97');
+await phone.run('accountResume.sync()');
+await pad.run('accountResume.sync()');
+assert.match(pad.run('accountResume.panel()'),/都有修改.*清江浦中学期中调研/s);
+assert.equal(pad.run('state.session.selected'),'97');
+assert.equal(cloudFields.get('s:paper/qingjiangpu-math').value.selected,'96');
+await pad.run('accountResume.choose(0,"remote")');
+assert.equal(pad.run('state.session.selected'),'96');
+phone.run('const masteredBook=readPinyinWritingSnapshot(); delete masteredBook.review["酝酿"]; masteredBook.mastered["酝酿"]=true; localStorage.setItem(pinyinWritingStorage,JSON.stringify(masteredBook))');
+await phone.run('accountResume.sync()');
+await pad.run('accountResume.sync()');
+assert.equal(pad.run('readPinyinWritingSnapshot().mastered["酝酿"]'),true);
+const noWrites=[...cloudFields].map(([key,row])=>[key,row.digest]);
+cloudAccount='b'.repeat(64);
+editAnswer(phone,'88');
+await phone.run('accountResume.sync()');
+assert.match(phone.run('accountResume.panel()'),/登录账号已更换/);
+assert.deepEqual([...cloudFields].map(([key,row])=>[key,row.digest]),noWrites);
+phone.run('accountResume.off()');
+const beforeOff=activity.length;
+await phone.run('accountResume.sync()');
+assert.equal(activity.length,beforeOff);
+assert.equal(browser().run('accountResume.panel()'),'');
+console.log('账号续答通过：手动开启、两端接续、单题草稿、双份拼音笔迹、掌握标记、冲突选择、账号切换、关闭开关与离线隔离。');
+const hostedOffline=browser(resumeFetch);
+hostedOffline.context.document.documentElement={hasAttribute:key=>key==='data-offline'};
+const offlineBefore=activity.length;
+assert.equal(hostedOffline.run('accountResume.panel()'),'');
+await hostedOffline.run('accountResume.sync(true)');
+assert.equal(activity.length,offlineBefore);
+const mixedTransfer=browser();
+mixedTransfer.run('start("mixed/math/上/5/all");');
+const mixedBackup=JSON.parse(mixedTransfer.run('JSON.stringify(backupPayload())'));
+assert.ok(mixedBackup.practiceProgress.some(row=>row.key==='mixed/math/上/5/all'));
+const mixedRestored=browser();
+restoreOn(mixedRestored,mixedBackup);
+assert.equal(mixedRestored.run('savedOrdinaryPractice().key'),'mixed/math/上/5/all');
+
+const diagnostic=browser();
+for (const [raw,fragment] of [['＋３','多出的部分'],['89 分','对应记录'],['92','平均分']]) {
+  diagnostic.context.response={ok:false,raw};
+  assert.ok(diagnostic.run('answerExplanation(questionById.get("mid26-qingjiangpu-math-3"),response)').includes(fragment));
+}
+assert.doesNotMatch(diagnostic.run('answerExplanation(questionById.get("mid26-qingjiangpu-math-3"),{ok:true,raw:"95"})'),/订正提示/);
+assert.equal(practice.run('allQuestions.filter(q=>isActiveQuestion(q.id)).every(q=>explanationVideo(q).includes("study-explainer") && reviewScenes(q).some(s=>s.title==="解题思路" || (q.solution || []).some(step=>step.title===s.title)) && reviewScenes(q).at(-1).title==="核对答案")'),true);
+
+const recordWithClip=target.run('recordPage("page-0","all",1)');
+assert.equal((recordWithClip.match(/<study-explainer /g)||[]).length,1);
+assert.ok(recordWithClip.indexOf('<study-explainer ')<recordWithClip.indexOf('<div class="feedback">'));
+assert.equal(practice.run('reviewSpeech({text:"92＋3＝95"},"math")'),'92加3等于95');
+assert.equal(practice.run('preferredMandarin([{lang:"zh-CN",name:"普通"},{lang:"zh-CN",name:"增强"}]).name'),'增强');
+assert.ok(practice.run('reviewScenes(questionById.get("mid26-qingjiangpu-math-3")).some(s=>s.spoken?.includes("往上数三格"))'));

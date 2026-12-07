@@ -25,6 +25,12 @@ const scriptPattern = /<script defer src="([^"]+\.js)"><\/script>/g;
 const scripts = [];
 for (const [,file] of page.matchAll(scriptPattern)) {
   let source = replaceImages(await readFile(join(web,file),'utf8'));
+  if (file==='app.js') {
+    for (const name of new Set(source.match(/explain-[a-z-]+\.mp4/g) || [])) {
+      const bytes=await readFile(join(web,name));
+      source=source.replaceAll(name,'data:video/mp4;base64,'+bytes.toString('base64'));
+    }
+  }
   if (file==='app.js' && tracks.length) {
     const marker = 'const listeningAudioUrls = new Map();';
     assert.ok(source.includes(marker));
@@ -33,7 +39,7 @@ for (const [,file] of page.matchAll(scriptPattern)) {
   scripts.push('<script>\n'+source.replace(/<\/script/gi,'<\\/script')+'\n</script>');
 }
 assert.ok(scripts.length);
-const inline = replaceImages(page.replace(scriptPattern,'')
+const inline = replaceImages(page.replace(scriptPattern,'').replace('<html lang=', '<html data-offline lang=')
   .replace('<link rel="stylesheet" href="styles.css">',()=>'<style>\n'+styles+'\n</style>'));
 assert.ok(inline.includes('</body>'));
 await writeFile(output,inline.replace('</body>',()=>scripts.join('\n')+'\n</body>'),{flag:'wx',mode:0o600});

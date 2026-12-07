@@ -51,7 +51,7 @@ for (const pack of study.packs) {
 }
 const kinds = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
-  '.css':'text/css; charset=utf-8', '.webp':'image/webp'
+  '.css':'text/css; charset=utf-8', '.webp':'image/webp', '.mp4':'video/mp4'
 };
 const assets = {};
 for (const file of (await readdir(webRoot,{withFileTypes:true})).filter(entry=>entry.isFile()).sort((a,b)=>a.name.localeCompare(b.name))) {
@@ -64,7 +64,7 @@ for (const file of (await readdir(webRoot,{withFileTypes:true})).filter(entry=>e
 checkVisualMaterials(study.questions,assets);
 const workerParts = await Promise.all([
   readFile(join(webRoot,'answer-rules.js'),'utf8'),
-  ...['catalog.js','study-store.js','index.js'].map(file=>readFile(join(siteRoot,'worker',file),'utf8'))
+  ...['catalog.js','study-store.js','account-resume.js','index.js'].map(file=>readFile(join(siteRoot,'worker',file),'utf8'))
 ]);
 const manifest = join(siteRoot,'.openai','hosting.json');
 await Promise.all(['.openai','dist/.openai','dist/server','drizzle'].map(path=>mkdir(join(output,path),{recursive:true})));

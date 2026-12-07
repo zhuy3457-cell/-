@@ -1,10 +1,10 @@
 // Practice snapshots are optional in v1 backups; never rebuild or renumber their question IDs.
-const practiceToken = value => typeof value==='string' && /^[A-Za-z0-9._~%/-]{1,500}$/.test(value);
+const practiceToken = value => typeof value==='string' && /^[A-Za-z0-9上下._~%/-]{1,500}$/.test(value);
 const practiceText = value => typeof value==='string' && value.length<=10000;
 const practiceFields = value => Array.isArray(value) && value.length<=1000 && value.every(practiceText);
 function practiceSnapshot(s) {
   if (!s || !practiceToken(s.key) || typeof s.label!=='string' || s.label.length>500 ||
-      typeof s.back!=='string' || !/^#[a-z][a-z0-9-]*(?:\/[A-Za-z0-9._~%/-]+)?(?:\?[A-Za-z0-9._~%+&=*-]*)?$/.test(s.back) ||
+      typeof s.back!=='string' || !/^#[a-z][a-z0-9-]*(?:\/[A-Za-z0-9上下._~%/-]+)?(?:\?[A-Za-z0-9._~%+&=*-]*)?$/.test(s.back) ||
       s.back.length>2000 || !Array.isArray(s.ids) || !s.ids.length || s.ids.length>10000 ||
       !s.ids.every(id=>typeof id==='string' && id.length>0 && id.length<=500) ||
       !Number.isSafeInteger(s.index) || s.index<0 || s.index>s.ids.length ||

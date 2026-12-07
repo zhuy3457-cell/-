@@ -338,6 +338,15 @@ export default {
   fetch(request,env) {
     const url = new URL(request.url);
     if (url.pathname==='/mcp') return mcpResponse(request,env,url.origin);
+    if (url.pathname==='/api/account-resume') return accountResumeResponse(request,env,url);
+    if (request.headers.has('X-Suxue-Account') && ['/api/study-sync','/api/study-favorites'].includes(url.pathname)) {
+      return (async ()=>{
+        const owner=request.headers.get('oai-authenticated-user-id');
+        if (!owner) return json({error:'请先登录 ChatGPT 账号。'},401);
+        if (await resumeAccountTag(owner)!==request.headers.get('X-Suxue-Account')) return json({error:'登录账号已更换。'},403);
+        return url.pathname==='/api/study-sync' ? syncResponse(request,env,url) : favoritesSyncResponse(request,env,url);
+      })();
+    }
     if (url.pathname==='/api/study-sync') return syncResponse(request,env,url);
     if (url.pathname==='/api/study-favorites') return favoritesSyncResponse(request,env,url);
     return staticResponse(request,url.pathname);
