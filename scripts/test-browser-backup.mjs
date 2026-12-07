@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import vm from 'node:vm';
@@ -13,7 +13,7 @@ const sources = process.argv[2]
 assert.ok(sources.length);
 if (process.argv[2]) assert.doesNotMatch(html,/<script\s[^>]*src=|<link rel="stylesheet"/);
 
-function browser(fetch, saved = new Map()) {
+function browser(fetch, saved = new Map(), scripts = sources) {
   const handlers = new Map();
   const node = {innerHTML:'',addEventListener(){},focus(){},scrollIntoView(){}};
   const app = {innerHTML:'',focus(){},querySelector:()=>null,addEventListener:(type,handler)=>handlers.set(type,handler)};
@@ -26,7 +26,7 @@ function browser(fetch, saved = new Map()) {
     localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)}
   });
   context.history = {replaceState(_state,_title,hash){context.location.hash=hash;}};
-  for (const source of sources) vm.runInContext(source,context);
+  for (const source of scripts) vm.runInContext(source,context);
   return {context, run:code=>vm.runInContext(code,context), saved, handlers};
 }
 
@@ -632,6 +632,7 @@ for (const {key,ids,uploaded} of packs) {
   assert.equal(midterms.run('state.session.ids.every(id=>{const q=questionById.get(id); return isActiveQuestion(id) && q.explanation && answerMatches(q,q.steps?q.steps.map(s=>s.answer):q.blanks||q.correct);})'),true,key);
   if (!uploaded) assert.match(midterms.run('quizPage()'),/原卷第/);
 }
+midterms.run('state.session=null; state.practiceArchive={}');
 assert.match(midterms.run('location.hash="#midterms/huaian/math?format=preview&answer=included"; render(); app.innerHTML'),/市卷选题 · 1 组.*清江浦中学.*2 道练习.*开始答题/s);
 midterms.handlers.get('submit')({preventDefault(){},target:{id:'midtermFilter',
   elements:{city:{value:'huaian'},subject:{value:'math'},keyword:{value:' 清江浦 '}}}});
@@ -699,3 +700,271 @@ const writingCoverage = JSON.parse(chineseWriting.run(`JSON.stringify(pinyinLess
 assert.deepEqual(writingCoverage.filter(entry=>entry.number).map(entry=>entry.number),Array.from({length:24},(_,i)=>i+1));
 assert.ok(writingCoverage.every(entry=>entry.scope==='chinese/上' && entry.linked && entry.opens && entry.correct && entry.count>=2));
 console.log('七上语文 24 课和 8 首课外诗的课程入口、词单、拼音格数和题库答案已验证。');
+
+function fillBackupSource(device) {
+  device.run(`
+    location.hash="#midterms/huaian/math";
+    start("paper/qingjiangpu-math");
+    state.session.selected = "向东 2 米";
+    answer(state.session,questionById.get(state.session.ids[0]));
+    start("mistakes");
+    state.session.selected = "向西 2 米";
+    save();
+    const draftKey = [...shortAnswerDraftKeys][0];
+    localStorage.setItem(draftKey,"合成简答草稿");
+    const practiceBook = {
+      group:"spring",recentLesson:"spring",mastered:{"镶边":true},
+      review:{"酝酿":[[[[10,10],[60,60]]],[[[25,25],[70,55]]]]},
+      "酝酿":[[[[70,30],[135,90]]],[[[60,60],[130,120]]]]
+    };
+    localStorage.setItem(pinyinWritingStorage,JSON.stringify(practiceBook));
+    state.favorites.push(state.attempts[0].id);
+    save();
+  `);
+  return JSON.parse(device.run('JSON.stringify(backupPayload(true))'));
+}
+function restoreOn(device, data) {
+  device.context.incomingBackup = data;
+  return device.run('mergeBackup(incomingBackup)');
+}
+function verifyRestored(device, fixture) {
+  assert.match(restoreOn(device,fixture),/已合并 1 条答题记录、1 道收藏题。已恢复 2 组练习进度/);
+  assert.match(restoreOn(device,fixture),/已合并 0 条答题记录、0 道收藏题。已恢复 0 组练习进度/);
+  assert.equal(device.run('state.attempts.length'),1);
+  assert.equal(device.run('mistakeIds().length'),1);
+  assert.equal(device.run('favoriteIds().length'),1);
+  assert.match(device.run('home()'),/继续错题复练|继续上次练习/);
+  assert.equal(device.run('resumablePractice("mistakes").selected'),"向西 2 米");
+  assert.deepEqual(JSON.parse(device.run('JSON.stringify(readPinyinWritingSnapshot())')),
+    {...fixture.pinyinWriting,legacyReview:false});
+  assert.equal(device.saved.get(fixture.shortAnswerDrafts[0].key),"合成简答草稿");
+  device.run('location.hash="#midterms/huaian/math"; start("paper/qingjiangpu-math");');
+  assert.match(device.run('quizPage()'),/第 1 \/ 2 题.*答错了，已加入错题本/s);
+  assert.equal(device.run('state.attempts.length'),1);
+  device.run('state.session.index++; state.session.selected="95"; save();');
+  assert.match(device.run('quizPage()'),/第 2 \/ 2 题.*value="95"/s);
+}
+
+const portableSource = browser();
+const portable = fillBackupSource(portableSource);
+assert.equal(portableSource.run('Object.hasOwn(backupPayload(),"shortAnswerDrafts")'),false);
+assert.equal(portableSource.run('Object.hasOwn(backupPayload(false,false),"practiceProgress")'),false);
+assert.equal(portableSource.run('Object.hasOwn(backupPayload(false,false),"pinyinWriting")'),false);
+const receiver = browser();
+verifyRestored(receiver,portable);
+assert.match(restoreOn(receiver,portable),/保留本机进度/);
+assert.equal(receiver.run('state.session.selected'),"95");
+const paperRef = receiver.run('state.session.runRef');
+receiver.run('document.querySelector("#answerInput").value="95"; answer(state.session,questionById.get(state.session.ids[1])); state.session.index++; state.session.selected=""; save();');
+const finalCopy = JSON.parse(receiver.run('JSON.stringify(backupPayload(true))'));
+assert.ok(finalCopy.finishedPracticeRefs.includes(paperRef));
+const afterCompletion = browser();
+restoreOn(afterCompletion,finalCopy);
+assert.match(restoreOn(afterCompletion,portable),/已完成或题目不可用/);
+assert.equal(afterCompletion.run('!!savedPaperPractice("paper/qingjiangpu-math")'),false);
+
+const progressSource = browser();
+fillBackupSource(progressSource);
+progressSource.run(`
+  location.hash="#midterms";
+  const qid=midtermPapers.get("qingjiangpu-math").ids[1];
+  start("paper/qingjiangpu-math");
+  start("paper-item/qingjiangpu-math/"+qid);
+  state.session.selected="95";
+  save();
+  location.hash="#midterms"; render();
+  start("paper/"+[...midtermPapers.keys()].find(key=>key!=="qingjiangpu-math"));
+  save();
+`);
+const severalPapers = JSON.parse(progressSource.run('JSON.stringify(backupPayload())'));
+assert.equal(severalPapers.practiceProgress.filter(s=>s.key.startsWith("paper/")).length,2);
+const single = severalPapers.practiceProgress.find(s=>s.key.startsWith("paper-item/"));
+assert.equal(single.selected,"95");
+const alternate = browser();
+restoreOn(alternate,severalPapers);
+alternate.context.single = single;
+alternate.run('location.hash="#midterms"; start(single.key);');
+assert.equal(alternate.run('state.session.selected'),"95");
+alternate.run('location.hash="#midterms"; render(); start("paper/qingjiangpu-math");');
+assert.match(alternate.run('quizPage()'),/第 1 \/ 2 题.*答错了/s);
+const legacyBook = {group:"jinan",review:{}, "酝酿":[[],[]]};
+const pinned = browser();
+pinned.saved.set('suxue-pinyin-writing-v1',JSON.stringify(legacyBook));
+assert.match(restoreOn(pinned,portable),/保留本机版本/);
+assert.deepEqual(JSON.parse(pinned.saved.get('suxue-pinyin-writing-v1')).review,{});
+assert.equal(JSON.parse(pinned.saved.get('suxue-pinyin-writing-v1')).group,"jinan");
+const clear = browser();
+clear.saved.set('suxue-pinyin-writing-v1',JSON.stringify({group:"spring",recentLesson:"spring",review:{},
+  mastered:{"酝酿":true}}));
+assert.match(restoreOn(clear,portable),/保留本机版本/);
+assert.equal(clear.run('Object.hasOwn(readPinyinWritingSnapshot().review,"酝酿")'),false);
+assert.equal(clear.run('readPinyinWritingSnapshot().mastered["酝酿"]'),true);
+const removedId = portable.favorites[0];
+clear.context.removedId=removedId;
+clear.run('state.favorites=[]; queueFavoriteChange(removedId,false); applyCloudFavorites([],Object.values(state.favoriteChanges));');
+assert.equal(clear.run('Object.keys(state.favoriteChanges).length'),0);
+clear.context.draftKey=portable.shortAnswerDrafts[0].key;
+clear.run('saveShortAnswerDraft({id:draftKey,dataset:{shortAnswerDraft:draftKey},value:""});');
+restoreOn(clear,portable);
+assert.equal(clear.run('state.favorites.includes(removedId)'),false);
+assert.equal(clear.saved.has(portable.shortAnswerDrafts[0].key),false);
+restoreOn(clear,{format:portable.format,version:1,attempts:[],favorites:[removedId]});
+assert.equal(clear.run('state.favorites.includes(removedId)'),false);
+const withMarkers=JSON.parse(clear.run('JSON.stringify(backupPayload(true))'));
+const freshAfterRemoval=browser();
+restoreOn(freshAfterRemoval,withMarkers);
+restoreOn(freshAfterRemoval,portable);
+assert.equal(freshAfterRemoval.run('state.favorites.length'),0);
+assert.equal(freshAfterRemoval.saved.has(portable.shortAnswerDrafts[0].key),false);
+assert.equal(freshAfterRemoval.run('Object.hasOwn(readPinyinWritingSnapshot().review,"酝酿")'),false);
+const corrupt = browser();
+const beforeCorrupt = corrupt.run('JSON.stringify(state)');
+assert.throws(()=>restoreOn(corrupt,{...portable,pinyinWriting:{review:{"酝酿":[null]}}}),/记录有误/);
+assert.throws(()=>restoreOn(corrupt,{...portable,practiceProgress:[{...portable.practiceProgress[0],back:'#home" onmouseover="alert(1)'}]}),/进度有误/);
+assert.throws(()=>restoreOn(corrupt,{...portable,practiceProgress:[{...portable.practiceProgress[0],index:99}]}),/进度有误/);
+assert.equal(corrupt.run('JSON.stringify(state)'),beforeCorrupt);
+assert.equal(corrupt.saved.size,0);
+const unavailable=browser();
+const missing={...portable.practiceProgress[0],ids:["gone",...portable.practiceProgress[0].ids.slice(1)],answers:[]};
+assert.match(restoreOn(unavailable,{...portable,practiceProgress:[missing]}),/题目不可用/);
+assert.equal(unavailable.run('state.attempts.length'),1);
+const blocked = browser();
+blocked.context.localStorage.setItem=()=>{throw new Error('quota');};
+assert.throws(()=>restoreOn(blocked,portable),/无法写入学习记录，已保留本机状态/);
+assert.equal(blocked.run('JSON.stringify(state)'),beforeCorrupt);
+assert.equal(blocked.saved.size,0);
+const partial = browser();
+const durableWrite=partial.context.localStorage.setItem;
+partial.context.localStorage.setItem=(key,value)=>{
+  if (key!=='suxue-study-v1') throw new Error('quota');
+  durableWrite(key,value);
+};
+assert.match(restoreOn(partial,portable),/拼音练习无法写入.*1 份草稿无法写入/);
+partial.context.localStorage.setItem=durableWrite;
+assert.match(restoreOn(partial,portable),/已合并 0 条答题记录、0 道收藏题/);
+assert.equal(partial.run('readPinyinWritingSnapshot().recentLesson'),"spring");
+assert.equal(partial.saved.get(portable.shortAnswerDrafts[0].key),"合成简答草稿");
+const invalidFile = browser();
+await invalidFile.handlers.get('change')({target:{id:'studyBackupInput',files:[{text:async()=>'{broken'}]}});
+assert.match(invalidFile.run('backupNotice'),/无法读取这个 JSON 文件/);
+assert.equal(invalidFile.saved.size,0);
+console.log('跨设备续答、整卷与单题草稿并存、已完成标记、拼音两类笔迹、收藏取消、草稿清空、旧版与重复导入、损坏文件及存储失败重试已验证。');
+
+if (process.argv[2]) {
+  const webSources=await Promise.all([...((await readFile(join(web,'index.html'),'utf8'))
+    .matchAll(/<script defer src="([^"]+\.js)"><\/script>/g))].map(([,file])=>readFile(join(web,file),'utf8')));
+  const fixtureFromWeb=fillBackupSource(browser(async()=>{throw new Error('Unexpected network request');},new Map(),webSources));
+  verifyRestored(browser(),fixtureFromWeb);
+  verifyRestored(browser(async()=>{throw new Error('Unexpected network request');},new Map(),webSources),portable);
+  console.log('已用独立存储验证网页导出→离线恢复、离线导出→网页恢复。');
+}
+if (process.env.SUXUE_SYNTHETIC_BACKUP) {
+  await writeFile(process.env.SUXUE_SYNTHETIC_BACKUP,JSON.stringify(portable,null,2),{flag:'wx',mode:0o600});
+}
+
+const withOrdinary = browser();
+fillBackupSource(withOrdinary);
+withOrdinary.run(`
+  start("course/analects/dictation");
+  const first = questionById.get(state.session.ids[0]);
+  state.session.selected = first.blanks.map((_,i)=>i===0 ? "本机课程填空草稿" : "");
+  save();
+  location.hash="#midterms";
+  start("paper/qingjiangpu-math");
+`);
+const ordinaryFixture=JSON.parse(withOrdinary.run('JSON.stringify(backupPayload())'));
+const ordinaryReceiver=browser();
+restoreOn(ordinaryReceiver,ordinaryFixture);
+assert.match(ordinaryReceiver.run('home()'),/href="#quiz\/ordinary"/);
+ordinaryReceiver.run('location.hash="#quiz/ordinary"; render()');
+assert.equal(ordinaryReceiver.run('state.session.key.startsWith("course/analects/")'),true);
+assert.equal(ordinaryReceiver.run('state.session.selected[0]'),"本机课程填空草稿");
+ordinaryReceiver.run('location.hash="#midterms"; render(); start("paper/qingjiangpu-math");');
+ordinaryReceiver.run('start(savedOrdinaryPractice().key);');
+assert.equal(ordinaryReceiver.run('state.session.selected[0]'),"本机课程填空草稿");
+
+const behind = browser();
+restoreOn(behind,portable);
+const leading = JSON.parse(JSON.stringify(portable));
+const leadingPaper = leading.practiceProgress.find(s=>s.key==='paper/qingjiangpu-math');
+leadingPaper.index = 1;
+leadingPaper.selected = "95";
+assert.match(restoreOn(behind,leading),/已恢复 1 组练习进度/);
+assert.equal(behind.run('savedPaperPractice("paper/qingjiangpu-math").selected'),"95");
+assert.match(restoreOn(behind,portable),/已保留本机进度/);
+assert.equal(behind.run('savedPaperPractice("paper/qingjiangpu-math").index'),1);
+console.log('已验证整卷、普通课程与暂停错题并存、同轮次可前进以及旧文件不可回退。');
+
+function startSecondMathQuestion(device) {
+  device.run('location.hash="#midterms"; start("paper/qingjiangpu-math"); state.session.selected="向东 2 米"; answer(state.session,questionById.get(state.session.ids[0]));');
+  device.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
+}
+const roundSource = browser();
+startSecondMathQuestion(roundSource);
+const roundStart = JSON.parse(roundSource.run('JSON.stringify(backupPayload())'));
+const blankDraft = browser();
+restoreOn(blankDraft,roundStart);
+const editAnswer = (device,value) => device.handlers.get('input')({target:{id:'answerInput',dataset:{},value}});
+editAnswer(roundSource,'93');
+const remoteDraft = JSON.parse(roundSource.run('JSON.stringify(backupPayload())'));
+assert.match(restoreOn(blankDraft,remoteDraft),/已恢复 1 组练习进度/);
+assert.equal(blankDraft.run('state.session.selected'),'93');
+editAnswer(blankDraft,'');
+const afterClearReload=browser(undefined,new Map(blankDraft.saved));
+assert.match(restoreOn(afterClearReload,remoteDraft),/已保留本机进度/);
+assert.equal(afterClearReload.run('state.session.selected'),'');
+const afterClearMove=browser();
+restoreOn(afterClearMove,JSON.parse(afterClearReload.run('JSON.stringify(backupPayload())')));
+restoreOn(afterClearMove,remoteDraft);
+assert.equal(afterClearMove.run('state.session.selected'),'');
+const firstRef = roundStart.practiceProgress[0].runRef;
+const completedElsewhere = {...roundStart,finishedPracticeRefs:[firstRef],practiceProgress:[]};
+const separateRound = browser();
+startSecondMathQuestion(separateRound);
+editAnswer(separateRound,'95');
+const newRound = JSON.parse(separateRound.run('JSON.stringify(backupPayload())'));
+const withFinished = {...newRound,finishedPracticeRefs:[firstRef]};
+const activeAndFinished=browser();
+restoreOn(activeAndFinished,remoteDraft);
+assert.match(restoreOn(activeAndFinished,withFinished),/已恢复 1 组练习进度/);
+assert.equal(activeAndFinished.run('state.session.selected'),'95');
+assert.equal(activeAndFinished.run('state.session.runRef'),newRound.practiceProgress[0].runRef);
+restoreOn(activeAndFinished,remoteDraft);
+assert.equal(activeAndFinished.run('state.session.selected'),'95');
+const onlyFinished=browser();
+restoreOn(onlyFinished,remoteDraft);
+restoreOn(onlyFinished,completedElsewhere);
+assert.doesNotMatch(onlyFinished.run('quizPage()'),/id="submitAnswer"/);
+const priorResult = browser();
+restoreOn(priorResult,roundStart);
+priorResult.run('document.querySelector("#answerInput").value="90"; answer(state.session,questionById.get(state.session.ids[1]));');
+priorResult.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
+assert.match(restoreOn(priorResult,newRound),/已恢复 1 组练习进度/);
+assert.equal(priorResult.run('savedPaperPractice("paper/qingjiangpu-math").selected'),'95');
+const legacyBlank = structuredClone(roundStart);
+delete legacyBlank.practiceProgress[0].draftTouched;
+const oldBlankDevice = browser();
+restoreOn(oldBlankDevice,legacyBlank);
+restoreOn(oldBlankDevice,remoteDraft);
+assert.equal(oldBlankDevice.run('state.session.selected'),'');
+console.log('同轮未输入、主动清空、刷新与再次迁移，以及旧轮完成后恢复新轮草稿均已验证。');
+
+const receiptDevice=browser();
+const receipt=restoreOn(receiptDevice,portable);
+assert.match(receipt,/最近练习为第 1 课 · 春/);
+assert.match(receipt,/1 个词的普通写字格.*1 个待复练词及其写字格.*1 个词的掌握标记/);
+assert.match(restoreOn(receiptDevice,portable),/拼音练习无新增记录/);
+const failedClear=browser();
+const clearedKey=portable.shortAnswerDrafts[0].key;
+const readable=failedClear.context.localStorage.getItem;
+failedClear.context.localStorage.getItem=key=>{
+  if (key===clearedKey) throw new Error('storage unavailable');
+  return readable(key);
+};
+const clearedBackup={format:portable.format,version:1,attempts:[],favorites:[],clearedDrafts:[clearedKey]};
+assert.match(restoreOn(failedClear,clearedBackup),/1 份草稿无法写入或读取/);
+failedClear.context.localStorage.getItem=readable;
+restoreOn(failedClear,clearedBackup);
+failedClear.context.draftId=clearedKey;
+assert.equal(failedClear.run('state.clearedDrafts[draftId]'),true);
+console.log('拼音恢复明细、重复导入提示、草稿清空标记读取失败及重试均已验证。');
