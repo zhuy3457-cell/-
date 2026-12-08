@@ -519,8 +519,14 @@ function courseResume(courseSubject) {
   return resumeCard('继续上次练习',current.label || course.title,current);
 }
 function resumeCard(title,label,session) {
-  return '<a class="row course-row practice-resume" href="'+resumeHref(session)+'"><div><h3>'+title+'</h3><p>'+
-    esc(label)+'</p></div><span class="crumb">第 '+(session.index+1)+' / '+session.ids.length+' 题</span></a>';
+  const total = session.ids.length;
+  const answered = session.answers.length;
+  const status = answered === total ? '查看最后一题反馈' :
+    answered > session.index ? '查看本题反馈' : '继续作答';
+  return '<a class="row course-row practice-resume" href="'+resumeHref(session)+'"><div class="resume-details"><h3>'+title+'</h3><p>'+
+    esc(label)+'</p><progress aria-label="已答题数" max="'+total+'" value="'+answered+'"></progress>'+
+    '<small>已答 '+answered+' 题 · 剩余 '+(total-answered)+' 题</small></div>'+
+    '<span class="resume-action"><span class="crumb">第 '+(session.index+1)+' / '+total+' 题</span><strong>'+status+'</strong></span></a>';
 }
 
 function coursePage(subject, key) {

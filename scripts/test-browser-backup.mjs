@@ -348,6 +348,11 @@ assert.equal(mistakesBrowser.run('JSON.stringify(state.session.ids)'),mistakesBr
 mistakesBrowser.run('start("mistakes/math/matched","#mistakes/math",[wrongMath[2].id])');
 assert.equal(mistakesBrowser.run('state.session.ids[0]'),mistakesBrowser.run('wrongMath[2].id'));
 assert.equal(mistakesBrowser.run('state.session.back'),'#mistakes/math');
+for (const [index,answers,expected] of [[0,[],/已答 0 题 · 剩余 2 题.*继续作答/],
+  [0,[{}],/已答 1 题 · 剩余 1 题.*查看本题反馈/],[1,[{},{}],/已答 2 题 · 剩余 0 题.*查看最后一题反馈/]]) {
+  mistakesBrowser.context.cardSession = {key:'mistakes',ids:['a','b'],index,answers};
+  assert.match(mistakesBrowser.run('resumeCard("继续错题复练","数学",cardSession)'),expected);
+}
 const scopedMistakes = mistakesBrowser.run('mistakePage(activeSubjectById.get("math"))');
 assert.match(scopedMistakes,/href="#mistakes\/math">数学 12/);
 assert.match(scopedMistakes,/href="#mistakes\/english">英语 1/);
@@ -435,7 +440,7 @@ const resumeMarkup = resumed.run(`
   render();
   app.innerHTML;
 `);
-assert.match(resumeMarkup,/href="#quiz"><div><h3>继续错题复练<\/h3><p>数学 · 易错题复练<\/p><\/div><span class="crumb">第 2 \/ 2 题/);
+assert.match(resumeMarkup,/href="#quiz"><div class="resume-details"><h3>继续错题复练<\/h3><p>数学 · 易错题复练<\/p>.*已答 1 题 · 剩余 1 题.*<span class="crumb">第 2 \/ 2 题/);
 assert.doesNotMatch(resumed.run('mistakePage(activeSubjectById.get("english"))'),/继续错题复练/);
 assert.match(resumed.run('mistakePage()'),/继续错题复练/);
 assert.match(resumed.run('mistakePage(activeSubjectById.get("math"),true)'),/继续错题复练/);
