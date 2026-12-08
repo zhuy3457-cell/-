@@ -553,3 +553,6 @@ study-explainer{display:block;max-width:42rem;color:var(--ink)}
 .mistake-search-bar{display:flex;align-items:stretch;gap:.5rem}
 .mistake-search-bar label{flex:1;min-width:0}
 .mistake-search-bar [hidden]{display:none}
+
+[data-practice-matches]{margin-bottom:.75rem}
+[data-practice-matches][hidden]{display:none}

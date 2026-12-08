@@ -884,6 +884,9 @@ function filterMistakeRows(input) {
   }
   app.querySelector('#mistakeSearchStatus').textContent = words.length
     ? (count ? '找到 '+count+' 道错题' : '没有找到匹配的错题，试试其他关键词。') : '';
+  const practice = app.querySelector('[data-practice-matches]');
+  practice.hidden = !words.length || !count;
+  practice.textContent = '复练搜索结果（'+count+' 题）';
   app.querySelector('[data-clear-mistakes]').hidden = !input.value;
 }
 function mistakePage(subject, correctedView = false) {
@@ -936,14 +939,14 @@ function mistakePage(subject, correctedView = false) {
     const question = questionById.get(id);
     const topic = topicByKey.get(question.topic);
     const status = correctedView ? '最近答对于 '+esc(corrected.get(id)) : '已错 '+state.mistakes[id].count+' 次';
-    return '<article class="row mistake-row"><div class="mistake-text"><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · '+status+'</p></div><div class="mistake-tools">'+explanationVideo(question)+
+    return '<article class="row mistake-row" data-mistake-id="'+esc(id)+'"><div class="mistake-text"><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · '+status+'</p></div><div class="mistake-tools">'+explanationVideo(question)+
       startButton('one/'+id,'重做这题','secondary','',href)+'</div></article>';
   }).join('');
   return heading+'<div class="section-head mistake-heading"><h2>'+(correctedView?'已订正':'待复练')+' · '+ids.length+' 题</h2><div class="saved-actions">'+actions+
     '</div></div><div class="mistake-search-bar"><label class="mistake-search">'+icon('search')+
     '<input type="search" id="mistakeSearch" data-scope="'+href+'" aria-label="搜索当前错题" placeholder="搜索题干或知识点"></label>'+
     '<button type="button" class="btn secondary" data-clear-mistakes hidden>清除搜索</button></div>'+
-    '<p id="mistakeSearchStatus" role="status"></p><div class="topic-list">'+rows+'</div></div>';
+    '<p id="mistakeSearchStatus" role="status"></p><button type="button" class="btn primary" data-practice-matches hidden>复练搜索结果</button><div class="topic-list">'+rows+'</div></div>';
 }
 function favoriteButton(id) {
   const selected = state.favorites.includes(id);
@@ -1312,7 +1315,7 @@ function dailyQuestions(term = state.term, date = dateKey()) {
   }
   return [...selected];
 }
-function start(key, backTarget) {
+function start(key, backTarget, matchedIds) {
   let ids, label, back, worksheet;
   const [kind, id, term, count, difficulty] = key.split('/');
   const questionSubject = kind==='one' ? questionById.get(id)?.subject : undefined;
@@ -1324,7 +1327,7 @@ function start(key, backTarget) {
   const dailyDate = kind==='daily' ? dateKey() : null;
   const currentDailyTerm = current?.dailyTerm ?? topicByKey.get(questionById.get(current?.ids[0])?.topic)?.term;
   const sameDaily = !dailyDate || (currentDailyTerm===state.term && (current.dailyDate ?? dailyDate)===dailyDate);
-  if (current?.key===key && sameDaily && canResumePractice(current)) {
+  if (current?.key===key && sameDaily && (!matchedIds || JSON.stringify(current.ids)===JSON.stringify(matchedIds)) && canResumePractice(current)) {
     if (kind==='one') current.back = singleMistakeBack;
     if (kind==='paper-item') {
       if (!Object.hasOwn(state,'beforePaperItem')) state.beforePaperItem = state.session;
@@ -1437,6 +1440,13 @@ function start(key, backTarget) {
     if (!activeSubjectById.has(topic?.subject.id)) return;
     ids = mistakeIds().filter(qid=>questionById.get(qid).topic===id);
     label = topic.title+' · 错题复练'; back = '#stats';
+  } else if (kind==='mistakes' && term==='matched') {
+    if (!matchedIds?.length) return;
+    const corrected = backTarget===mistakesHref(id,true);
+    back = mistakesHref(id,corrected);
+    const allowed = corrected ? correctedMistakes() : new Set(mistakeIds());
+    ids = matchedIds.filter(qid=>allowed.has(qid) && (id==='all' || questionById.get(qid)?.subject===id));
+    label = '搜索结果复练';
   } else if (kind === 'mistakes') {
     const subject = activeSubjectById.get(id);
     if (id && id!=='all' && !subject) return;
@@ -1855,7 +1865,13 @@ function render(moveFocus = false) {
 app.addEventListener('click',event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.clearMistakes !== undefined) {
+  if (button.dataset.practiceMatches !== undefined) {
+    const input = app.querySelector('#mistakeSearch');
+    if (!input?.value.trim()) return;
+    const scope = input.dataset.scope;
+    const ids = Array.from(app.querySelectorAll('.mistake-row:not([hidden])'),row=>row.dataset.mistakeId);
+    start('mistakes/'+(scope.split('/')[1] || 'all')+'/matched',scope,ids);
+  } else if (button.dataset.clearMistakes !== undefined) {
     const input = app.querySelector('#mistakeSearch');
     input.value = '';
     mistakeQueries.delete(input.dataset.scope);

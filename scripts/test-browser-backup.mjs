@@ -316,15 +316,18 @@ mistakesBrowser.run(`
 // Simulate leaving the filtered list and returning to a freshly rendered input.
 const searchList = browser();
 const queryInput = {id:'mistakeSearch',dataset:{scope:'#mistakes/math'},value:'中点',focus(){}};
+const practiceMatches = {};
 const clearSearch = {dataset:{clearMistakes:''}};
 const searchStatus = {};
 const rows = ['线段中点','合并同类项'].map(textContent=>({querySelector:()=>({textContent})}));
 const searchApp = searchList.run('app');
 searchApp.querySelector = selector=>({'#mistakeSearch':queryInput,'#mistakeSearchStatus':searchStatus,
-  '[data-clear-mistakes]':clearSearch}[selector] ?? null);
+  '[data-practice-matches]':practiceMatches,'[data-clear-mistakes]':clearSearch}[selector] ?? null);
 searchApp.querySelectorAll = ()=>rows;
 searchList.handlers.get('input')({target:queryInput});
 assert.deepEqual(rows.map(row=>row.hidden),[false,true]);
+assert.equal(practiceMatches.hidden,false);
+assert.match(practiceMatches.textContent,/1 题/);
 queryInput.value = '';
 searchList.run('location.hash="#mistakes/math"; render()');
 assert.equal(queryInput.value,'中点');
@@ -339,6 +342,12 @@ assert.deepEqual(rows.map(row=>row.hidden),[false,false]);
 assert.equal(clearSearch.hidden,true);
 assert.equal(searchList.run('mistakeQueries.size'),0);
 
+assert.equal(practiceMatches.hidden,true);
+mistakesBrowser.run('start("mistakes/math/matched","#mistakes/math",[wrongMath[1].id,wrongMath[0].id])');
+assert.equal(mistakesBrowser.run('JSON.stringify(state.session.ids)'),mistakesBrowser.run('JSON.stringify([wrongMath[1].id,wrongMath[0].id])'));
+mistakesBrowser.run('start("mistakes/math/matched","#mistakes/math",[wrongMath[2].id])');
+assert.equal(mistakesBrowser.run('state.session.ids[0]'),mistakesBrowser.run('wrongMath[2].id'));
+assert.equal(mistakesBrowser.run('state.session.back'),'#mistakes/math');
 const scopedMistakes = mistakesBrowser.run('mistakePage(activeSubjectById.get("math"))');
 assert.match(scopedMistakes,/href="#mistakes\/math">数学 12/);
 assert.match(scopedMistakes,/href="#mistakes\/english">英语 1/);
