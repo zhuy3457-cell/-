@@ -554,5 +554,14 @@ study-explainer{display:block;max-width:42rem;color:var(--ink)}
 .mistake-search-bar label{flex:1;min-width:0}
 .mistake-search-bar [hidden]{display:none}
 
-[data-practice-matches]{margin-bottom:.75rem}
+/* Keep the available practice action next to the active filter. */
+.mistake-page:has(#mistakeSearchStatus:not(:empty)) .mistake-heading .saved-actions{display:none}
+.mistake-search-bar .btn,.mistake-search-bar .mistake-search{min-height:44px}
+#mistakeSearchStatus:empty{margin:0}
+.mistake-search-bar + #mistakeSearchStatus:empty + [hidden] + .topic-list{margin-top:.75rem}
+[data-practice-matches]{margin-bottom:.75rem;min-height:44px}
+@media(max-width:570px){
+  .mistake-search-bar input{font-size:1rem}
+  [data-practice-matches]{width:100%}
+}
 [data-practice-matches][hidden]{display:none}
