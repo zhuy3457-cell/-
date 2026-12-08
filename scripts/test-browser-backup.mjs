@@ -15,19 +15,28 @@ if (process.argv[2]) assert.doesNotMatch(html,/<script\s[^>]*src=|<link rel="sty
 
 function browser(fetch, saved = new Map(), scripts = sources) {
   const handlers = new Map();
+  const viewEvents = [];
   const node = {innerHTML:'',addEventListener(){},focus(){},scrollIntoView(){}};
-  const app = {innerHTML:'',focus(){},querySelector:()=>null,addEventListener:(type,handler)=>handlers.set(type,handler)};
+  const feedback = {
+    focus:options=>viewEvents.push({type:'focus',target:'feedback',preventScroll:options?.preventScroll}),
+    scrollIntoView:options=>viewEvents.push({type:'scrollIntoView',target:'feedback',block:options?.block})
+  };
+  const app = {innerHTML:'',
+    focus:options=>viewEvents.push({type:'focus',target:'app',preventScroll:options?.preventScroll}),
+    querySelector:selector=>selector==='#feedback' && /id="feedback"/.test(app.innerHTML) ? feedback : null,
+    addEventListener:(type,handler)=>handlers.set(type,handler)};
   const searchNodes = new Map(['#searchInput','#searchSubject','#searchStatus','#searchResults']
     .map(id=>[id,{innerHTML:'',value:'',addEventListener(){}}]));
   const context = vm.createContext({
-    document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:searchNodes.get(selector)??node,getElementById:()=>null},
-    window:{addEventListener(){},scrollTo(){}},location:{hash:'#home',protocol:fetch?'https:':'file:'},
+    document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:
+      selector==='#feedback'?app.querySelector(selector):searchNodes.get(selector)??node,getElementById:()=>null},
+    window:{addEventListener(){},scrollTo:(x,y)=>viewEvents.push({type:'scrollTo',x,y})},location:{hash:'#home',protocol:fetch?'https:':'file:'},
     crypto:webcrypto,fetch,URLSearchParams,TextEncoder,setTimeout:()=>1,clearTimeout(){},
     localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)}
   });
   context.history = {replaceState(_state,_title,hash){context.location.hash=hash;}};
   for (const source of scripts) vm.runInContext(source,context);
-  return {context, run:code=>vm.runInContext(code,context), saved, handlers};
+  return {context, run:code=>vm.runInContext(code,context), saved, handlers, viewEvents};
 }
 
 const source = browser();
@@ -353,6 +362,68 @@ for (const [index,answers,expected] of [[0,[],/已答 0 题 · 剩余 2 题.*继
   mistakesBrowser.context.cardSession = {key:'mistakes',ids:['a','b'],index,answers};
   assert.match(mistakesBrowser.run('resumeCard("继续错题复练","数学",cardSession)'),expected);
 }
+
+const focusBrowser = browser();
+focusBrowser.run(`
+  const course = courseByKey.get('chinese-hollow-sandalwood-review');
+  start('course/'+course.key+'/'+course.groups[0].key);
+  location.hash = '#quiz';
+  save();
+`);
+const focusRestored = browser(undefined,new Map(focusBrowser.saved));
+const topEvents = [{type:'scrollTo',x:0,y:0},{type:'focus',target:'app',preventScroll:true}];
+const feedbackEvents = [{type:'focus',target:'feedback',preventScroll:true},
+  {type:'scrollIntoView',target:'feedback',block:'start'}];
+function resumeWithFocus(device,route='#quiz') {
+  device.run('location.hash="#home"; render(true)');
+  device.viewEvents.length = 0;
+  device.context.focusRoute = route;
+  device.run('location.hash=focusRoute; render(true)');
+}
+resumeWithFocus(focusRestored);
+assert.deepEqual(focusRestored.viewEvents,topEvents,'未提交的续练应从题目顶部开始');
+assert.doesNotMatch(focusRestored.run('app.innerHTML'),/id="feedback"/);
+focusRestored.viewEvents.length = 0;
+focusRestored.run(`
+  const question = questionById.get(state.session.ids[0]);
+  state.session.selected = question.options.find(option=>answerMatches(question,option));
+  answer(state.session,question);
+`);
+assert.deepEqual(focusRestored.viewEvents,feedbackEvents,'提交答案应定位刚生成的反馈');
+resumeWithFocus(focusRestored);
+assert.deepEqual(focusRestored.viewEvents,feedbackEvents,'已提交的续练应直接定位本题反馈');
+assert.equal(focusRestored.run('state.attempts.length'),1);
+const courseSessionKey = focusRestored.run('state.session.key');
+focusRestored.run('start("one/"+state.session.ids[0])');
+resumeWithFocus(focusRestored,'#quiz/practice');
+assert.equal(focusRestored.run('state.session.key'),courseSessionKey);
+assert.equal(focusRestored.run('location.hash'),'#quiz');
+assert.deepEqual(focusRestored.viewEvents,feedbackEvents,'从暂停的课程练习恢复也应定位反馈');
+focusRestored.viewEvents.length = 0;
+const clickNext = device=>device.handlers.get('click')({target:{closest:selector=>
+  selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
+clickNext(focusRestored);
+assert.equal(focusRestored.run('state.session.index'),1);
+assert.deepEqual(focusRestored.viewEvents,topEvents,'下一题应恢复题目顶部');
+assert.doesNotMatch(focusRestored.run('app.innerHTML'),/id="feedback"/);
+while (focusRestored.run('state.session.index < state.session.ids.length-1')) {
+  focusRestored.run('{ const q = questionById.get(state.session.ids[state.session.index]); '+
+    'state.session.selected=q.options.find(option=>answerMatches(q,option)); answer(state.session,q); }');
+  clickNext(focusRestored);
+}
+focusRestored.run('const final = questionById.get(state.session.ids[state.session.index]); '+
+  'state.session.selected=final.options.find(option=>answerMatches(final,option)); answer(state.session,final);');
+resumeWithFocus(focusRestored);
+assert.deepEqual(focusRestored.viewEvents,feedbackEvents,'最后一题已答时仍应先展示反馈');
+assert.match(focusRestored.run('app.innerHTML'),/查看结果/);
+focusRestored.viewEvents.length = 0;
+clickNext(focusRestored);
+assert.deepEqual(focusRestored.viewEvents,topEvents,'查看结果应从结果页顶部开始');
+assert.match(focusRestored.run('app.innerHTML'),/练习完成/);
+assert.doesNotMatch(focusRestored.run('app.innerHTML'),/id="feedback"/);
+assert.equal(focusRestored.run('state.attempts.length'),focusRestored.run('state.session.ids.length'));
+console.log('续练定位验证通过：未答题、已答反馈、暂停课程恢复、下一题、末题反馈和完成结果。');
+
 const scopedMistakes = mistakesBrowser.run('mistakePage(activeSubjectById.get("math"))');
 assert.match(scopedMistakes,/href="#mistakes\/math">数学 12/);
 assert.match(scopedMistakes,/href="#mistakes\/english">英语 1/);

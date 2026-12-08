@@ -1494,9 +1494,14 @@ function answer(current,currentQuestion) {
   rememberReadingView(current);
   save();
   render();
-  const feedback = document.querySelector('#feedback');
-  feedback?.focus({preventScroll:true});
-  feedback?.scrollIntoView({block:'start'});
+  focusQuizFeedback();
+}
+function focusQuizFeedback() {
+  const feedback = app.querySelector('#feedback');
+  if (!feedback) return false;
+  feedback.focus({preventScroll:true});
+  feedback.scrollIntoView({block:'start'});
+  return true;
 }
 function materialTable(table) {
   const columns = table.headers.map(header=>'<th scope="col">'+esc(header)+'</th>').join('');
@@ -1863,7 +1868,7 @@ function render(moveFocus = false) {
   else if (page==='quiz') app.innerHTML = quizPage();
   else app.innerHTML = home();
   if (storageFailed) app.insertAdjacentHTML?.('afterbegin','<p class="feedback" role="status">当前浏览器无法保存学习记录。关闭或刷新页面会丢失本次记录。</p>');
-  if (moveFocus) {
+  if (moveFocus && !(page==='quiz' && focusQuizFeedback())) {
     window.scrollTo(0,0);
     app.focus({preventScroll:true});
   }

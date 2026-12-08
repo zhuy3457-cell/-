@@ -571,3 +571,7 @@ study-explainer{display:block;max-width:42rem;color:var(--ink)}
 .resume-details small{color:var(--muted);font-size:.8rem}
 .resume-action{display:grid;gap:.25rem;text-align:end;flex:none}
 .resume-action strong{font-size:.84rem;color:var(--accent)}
+
+@media screen and (max-width:860px),screen and (pointer:coarse){
+  #searchButton,#closeSearch,.mistake-subjects .btn,.mistake-status .btn{min-width:44px;min-height:44px}
+}
