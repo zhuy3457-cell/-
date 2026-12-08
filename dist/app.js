@@ -873,6 +873,19 @@ function correctedMistakes() {
   }
   return new Map([...corrected].reverse().filter(([id])=>isActiveQuestion(id) && !state.mistakes[id]));
 }
+const mistakeQueries = new Map();
+function filterMistakeRows(input) {
+  const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  let count = 0;
+  for (const row of app.querySelectorAll('.mistake-row')) {
+    const text = row.querySelector('.mistake-text').textContent.toLowerCase();
+    row.hidden = !words.every(word=>text.includes(word));
+    if (!row.hidden) count++;
+  }
+  app.querySelector('#mistakeSearchStatus').textContent = words.length
+    ? (count ? '找到 '+count+' 道错题' : '没有找到匹配的错题，试试其他关键词。') : '';
+  app.querySelector('[data-clear-mistakes]').hidden = !input.value;
+}
 function mistakePage(subject, correctedView = false) {
   const current = resumablePractice('mistakes');
   const canResume = current && (!subject || current.ids.every(id=>questionById.get(id).subject===subject.id));
@@ -927,8 +940,9 @@ function mistakePage(subject, correctedView = false) {
       startButton('one/'+id,'重做这题','secondary','',href)+'</div></article>';
   }).join('');
   return heading+'<div class="section-head mistake-heading"><h2>'+(correctedView?'已订正':'待复练')+' · '+ids.length+' 题</h2><div class="saved-actions">'+actions+
-    '</div></div><label class="mistake-search">'+icon('search')+
-    '<input type="search" id="mistakeSearch" aria-label="搜索当前错题" placeholder="搜索题干或知识点"></label>'+
+    '</div></div><div class="mistake-search-bar"><label class="mistake-search">'+icon('search')+
+    '<input type="search" id="mistakeSearch" data-scope="'+href+'" aria-label="搜索当前错题" placeholder="搜索题干或知识点"></label>'+
+    '<button type="button" class="btn secondary" data-clear-mistakes hidden>清除搜索</button></div>'+
     '<p id="mistakeSearchStatus" role="status"></p><div class="topic-list">'+rows+'</div></div>';
 }
 function favoriteButton(id) {
@@ -1819,7 +1833,14 @@ function render(moveFocus = false) {
     }
     app.innerHTML = topic ? lessonPage(topic) : empty('找不到这个知识点','可以重新搜索或按学科浏览。','book');
   }
-  else if (page==='mistakes') app.innerHTML = mistakePage(subject,courseKey==='corrected');
+  else if (page==='mistakes') {
+    app.innerHTML = mistakePage(subject,courseKey==='corrected');
+    const input = app.querySelector('#mistakeSearch');
+    if (input && mistakeQueries.has(input.dataset.scope)) {
+      input.value = mistakeQueries.get(input.dataset.scope);
+      filterMistakeRows(input);
+    }
+  }
   else if (page==='favorites') app.innerHTML = favoritePage();
   else if (page==='stats') app.innerHTML = statsPage(historyScope(subjectId),Number(courseKey));
   else if (page==='record') app.innerHTML = recordPage(subjectId,courseKey,Number(recordPageNumber));
@@ -1834,7 +1855,13 @@ function render(moveFocus = false) {
 app.addEventListener('click',event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.animation) {
+  if (button.dataset.clearMistakes !== undefined) {
+    const input = app.querySelector('#mistakeSearch');
+    input.value = '';
+    mistakeQueries.delete(input.dataset.scope);
+    filterMistakeRows(input);
+    input.focus();
+  } else if (button.dataset.animation) {
     controlAnswerAnimation(button);
   } else if (button.dataset.term) {
     if (!enabledStudyTerms.includes(button.dataset.term)) return;
@@ -1936,15 +1963,10 @@ app.addEventListener('error',event=>{
 },true);
 app.addEventListener('input',event=>{
   if (event.target.id === 'mistakeSearch') {
-    const words = event.target.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    let count = 0;
-    for (const row of app.querySelectorAll('.mistake-row')) {
-      const text = row.querySelector('.mistake-text').textContent.toLowerCase();
-      row.hidden = !words.every(word=>text.includes(word));
-      if (!row.hidden) count++;
-    }
-    app.querySelector('#mistakeSearchStatus').textContent = words.length
-      ? (count ? '找到 '+count+' 道错题' : '没有找到匹配的错题，试试其他关键词。') : '';
+    const input = event.target;
+    if (input.value) mistakeQueries.set(input.dataset.scope,input.value);
+    else mistakeQueries.delete(input.dataset.scope);
+    filterMistakeRows(input);
     return;
   }
   if (event.target.dataset.shortAnswerDraft) {

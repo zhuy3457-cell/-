@@ -549,3 +549,7 @@ study-explainer{display:block;max-width:42rem;color:var(--ink)}
 .mistake-tools .explanation-clip{margin:0;max-width:100%}
 .mistake-tools .explanation-clip[open]{width:100%}
 .mistake-tools .btn{min-height:44px}
+
+.mistake-search-bar{display:flex;align-items:stretch;gap:.5rem}
+.mistake-search-bar label{flex:1;min-width:0}
+.mistake-search-bar [hidden]{display:none}

@@ -313,6 +313,32 @@ mistakesBrowser.run(`
   const wrongEnglish = allQuestions.find(question=>isActiveQuestion(question.id) && question.subject==='english');
   state.mistakes = Object.fromEntries([...wrongMath,wrongEnglish].map((question,index)=>[question.id,{time:index+1,count:1}]));
 `);
+// Simulate leaving the filtered list and returning to a freshly rendered input.
+const searchList = browser();
+const queryInput = {id:'mistakeSearch',dataset:{scope:'#mistakes/math'},value:'中点',focus(){}};
+const clearSearch = {dataset:{clearMistakes:''}};
+const searchStatus = {};
+const rows = ['线段中点','合并同类项'].map(textContent=>({querySelector:()=>({textContent})}));
+const searchApp = searchList.run('app');
+searchApp.querySelector = selector=>({'#mistakeSearch':queryInput,'#mistakeSearchStatus':searchStatus,
+  '[data-clear-mistakes]':clearSearch}[selector] ?? null);
+searchApp.querySelectorAll = ()=>rows;
+searchList.handlers.get('input')({target:queryInput});
+assert.deepEqual(rows.map(row=>row.hidden),[false,true]);
+queryInput.value = '';
+searchList.run('location.hash="#mistakes/math"; render()');
+assert.equal(queryInput.value,'中点');
+queryInput.value = '';
+queryInput.dataset.scope = '#mistakes/math/corrected';
+searchList.run('location.hash="#mistakes/math/corrected"; render()');
+assert.equal(queryInput.value,'');
+queryInput.dataset.scope = '#mistakes/math';
+searchList.run('location.hash="#mistakes/math"; render()');
+searchList.handlers.get('click')({target:{closest:()=>clearSearch}});
+assert.deepEqual(rows.map(row=>row.hidden),[false,false]);
+assert.equal(clearSearch.hidden,true);
+assert.equal(searchList.run('mistakeQueries.size'),0);
+
 const scopedMistakes = mistakesBrowser.run('mistakePage(activeSubjectById.get("math"))');
 assert.match(scopedMistakes,/href="#mistakes\/math">数学 12/);
 assert.match(scopedMistakes,/href="#mistakes\/english">英语 1/);
