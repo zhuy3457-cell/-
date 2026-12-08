@@ -923,11 +923,13 @@ function mistakePage(subject, correctedView = false) {
     const question = questionById.get(id);
     const topic = topicByKey.get(question.topic);
     const status = correctedView ? '最近答对于 '+esc(corrected.get(id)) : '已错 '+state.mistakes[id].count+' 次';
-    return '<article class="row mistake-row"><div><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · '+status+'</p>'+explanationVideo(question)+'</div>'+
-      startButton('one/'+id,'重做这题','secondary','',href)+'</article>';
+    return '<article class="row mistake-row"><div class="mistake-text"><h3>'+esc(question.prompt)+'</h3><p>'+esc(topic.subject.name)+' · '+esc(topic.title)+' · '+status+'</p></div><div class="mistake-tools">'+explanationVideo(question)+
+      startButton('one/'+id,'重做这题','secondary','',href)+'</div></article>';
   }).join('');
   return heading+'<div class="section-head mistake-heading"><h2>'+(correctedView?'已订正':'待复练')+' · '+ids.length+' 题</h2><div class="saved-actions">'+actions+
-    '</div></div><div class="topic-list">'+rows+'</div></div>';
+    '</div></div><label class="mistake-search">'+icon('search')+
+    '<input type="search" id="mistakeSearch" aria-label="搜索当前错题" placeholder="搜索题干或知识点"></label>'+
+    '<p id="mistakeSearchStatus" role="status"></p><div class="topic-list">'+rows+'</div></div>';
 }
 function favoriteButton(id) {
   const selected = state.favorites.includes(id);
@@ -1933,6 +1935,18 @@ app.addEventListener('error',event=>{
   if (status) status.textContent = '音频无法播放，请选择可播放的 MP3 或 M4A 文件。';
 },true);
 app.addEventListener('input',event=>{
+  if (event.target.id === 'mistakeSearch') {
+    const words = event.target.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let count = 0;
+    for (const row of app.querySelectorAll('.mistake-row')) {
+      const text = row.querySelector('.mistake-text').textContent.toLowerCase();
+      row.hidden = !words.every(word=>text.includes(word));
+      if (!row.hidden) count++;
+    }
+    app.querySelector('#mistakeSearchStatus').textContent = words.length
+      ? (count ? '找到 '+count+' 道错题' : '没有找到匹配的错题，试试其他关键词。') : '';
+    return;
+  }
   if (event.target.dataset.shortAnswerDraft) {
     saveShortAnswerDraft(event.target);
     return;

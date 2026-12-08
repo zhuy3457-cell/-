@@ -537,3 +537,15 @@ study-explainer{display:block;max-width:42rem;color:var(--ink)}
   .home-page .subject-topics{display:none}
   .home-page .subject-foot{flex-wrap:wrap}
 }
+
+.mistake-search{display:flex;align-items:center;gap:.6rem;padding:.65rem .85rem;border:1px solid var(--line);border-radius:12px;background:white;color:var(--muted)}
+.mistake-search:focus-within{outline:2px solid var(--accent)}
+.mistake-search svg{width:20px;height:20px;flex:none}
+.mistake-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;color:var(--ink)}
+#mistakeSearchStatus{margin:.5rem 0;color:var(--muted)}
+.mistake-row{display:grid;grid-template-columns:minmax(0,1fr)}
+.mistake-row[hidden]{display:none}
+.mistake-tools{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.5rem}
+.mistake-tools .explanation-clip{margin:0;max-width:100%}
+.mistake-tools .explanation-clip[open]{width:100%}
+.mistake-tools .btn{min-height:44px}
