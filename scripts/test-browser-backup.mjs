@@ -26,7 +26,7 @@ function browser(fetch, saved = new Map(), scripts = sources) {
     querySelector:selector=>selector==='#feedback' && /id="feedback"/.test(app.innerHTML) ? feedback : null,
     addEventListener:(type,handler)=>handlers.set(type,handler)};
   const searchNodes = new Map(['#searchInput','#searchSubject','#searchStatus','#searchResults']
-    .map(id=>[id,{innerHTML:'',value:'',addEventListener(){}}]));
+    .map(id=>[id,{innerHTML:'',value:'',scrollTop:0,querySelector:()=>null,addEventListener(){}}]));
   const context = vm.createContext({
     document:{querySelectorAll:()=>[],querySelector:selector=>selector==='#app'?app:
       selector==='#feedback'?app.querySelector(selector):searchNodes.get(selector)??node,getElementById:()=>null},
@@ -315,6 +315,54 @@ assert.match(searchFor('历史').markup,/data-search-course=/);
 searchBrowser.run('start("course/geo-temperature-year-range/geo-temperature-year-range")');
 assert.equal(searchBrowser.run('state.session.ids.length'),3);
 console.log('已核对七上搜索的学科简称、连写、课文词组编号、讲解入口以及搜索后组题。');
+
+const searchStateBefore = searchBrowser.run('JSON.stringify(backupPayload())');
+function searchSnapshot() {
+  return searchBrowser.run('({markup:results.innerHTML,status:searchStatus.textContent})');
+}
+function groupEntries(markup, group) {
+  const section = markup.match(new RegExp('<section[^>]*data-search-group="'+group+'"[^>]*>([\\s\\S]*?)</section>'))?.[1] || '';
+  return [...section.matchAll(/<button class="search-result option"[^>]*(?:data-search-course|data-key|data-search-question|data-phrase-id)="([^"]+)"/g)].map(match=>match[1]);
+}
+for (const [query,group,pageSize] of [['历史','courses',5],['数学','topics',14],['下列','questions',8],['school','phrases',8]]) {
+  let current = searchFor(query);
+  const total = Number(current.status.match(/\/ (\d+) 条/)[1]);
+  let ids = groupEntries(current.markup,group);
+  assert.equal(ids.length,pageSize);
+  assert.ok(current.markup.includes('data-search-more="'+group+'"'));
+  const otherGroups = ['courses','topics','questions','phrases'].filter(key=>key!==group);
+  const otherIds = otherGroups.map(key=>groupEntries(current.markup,key));
+  let steps = 0;
+  while (current.markup.includes('data-search-more="'+group+'"')) {
+    assert.ok(++steps<100,'搜索展开必须能到达末尾');
+    searchBrowser.run('search('+JSON.stringify(group)+')');
+    current = searchSnapshot();
+    const next = groupEntries(current.markup,group);
+    assert.deepEqual(next.slice(0,ids.length),ids,'展开保留已有结果顺序');
+    assert.ok(next.length>ids.length && next.length<=ids.length+pageSize);
+    assert.equal(new Set(next).size,next.length,'展开不重复显示结果');
+    assert.equal(Number(current.status.match(/\/ (\d+) 条/)[1]),total);
+    assert.deepEqual(otherGroups.map(key=>groupEntries(current.markup,key)),otherIds,'展开不移动其他分组的结果');
+    const shown = (current.markup.match(/class="search-result option"/g)||[]).length;
+    assert.match(current.status,new RegExp('^已显示 '+shown+' / '+total+' 条匹配结果$'));
+    ids = next;
+  }
+  const groupTotal = current.markup.match(new RegExp('id="search-'+group+'-title">[^<]*<span>（(\\d+)）'));
+  assert.equal(ids.length,Number(groupTotal[1]),'可以看到本组全部匹配结果');
+  searchBrowser.run('search({type:"input"})');
+  assert.equal(groupEntries(searchSnapshot().markup,group).length,pageSize,'输入事件重置展开数量');
+}
+searchFor('school');
+searchBrowser.run('search("phrases"); search("questions")');
+const phraseResults = groupEntries(searchSnapshot().markup,'phrases');
+assert.ok(groupEntries(searchSnapshot().markup,'questions').every(id=>!phraseResults.includes(id)));
+const onlyHistory = searchFor('','history');
+assert.equal(groupEntries(onlyHistory.markup,'courses').length,5);
+assert.doesNotMatch(onlyHistory.markup,/data-phrase-id=|英语 ·/);
+assert.match(searchFor('不存在的搜索词xyz').status,/没有匹配结果/);
+assert.equal(searchFor('地理七下季风').markup,'');
+assert.equal(searchBrowser.run('JSON.stringify(backupPayload())'),searchStateBefore,'搜索不会改变学习记录或备份');
+console.log('搜索四组均可展开至全部结果，计数、稳定顺序、去重、切换条件重置与学习记录隔离通过。');
 
 const mistakesBrowser = browser();
 mistakesBrowser.run(`

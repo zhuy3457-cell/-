@@ -2156,9 +2156,21 @@ function findPhrases(query) {
     if (entry.values.some(value=>contains(value,needle))) return [{entry,score:2}];
     if (terms.length>1 && terms.every(term=>entry.values.some(value=>contains(value,term)))) return [{entry,score:1}];
     return [];
-  }).sort((left,right)=>right.score-left.score).slice(0,8);
+  }).sort((left,right)=>right.score-left.score);
 }
-function search() {
+const searchPageSizes = {courses:5,topics:14,questions:8,phrases:8};
+let searchLimits = {...searchPageSizes};
+function searchGroup(key,title,label,markup,total,shown) {
+  if (!total) return '';
+  const more = shown < total ? '<button class="btn secondary search-more" type="button" data-search-more="'+key+'">显示更多'+label+'（剩余 '+(total-shown)+' 条）</button>' : '';
+  return '<section class="search-group" data-search-group="'+key+'" aria-labelledby="search-'+key+'-title"><h3 class="search-heading" id="search-'+key+'-title">'+title+' <span>（'+total+'）</span></h3>'+markup+more+'</section>';
+}
+function search(moreGroup) {
+  const expanded = typeof moreGroup==='string' && Object.hasOwn(searchPageSizes,moreGroup) ? moreGroup : '';
+  const previousLimit = expanded ? searchLimits[expanded] : 0;
+  const previousScroll = results.scrollTop;
+  if (expanded) searchLimits[expanded] += searchPageSizes[expanded];
+  else searchLimits = {...searchPageSizes};
   const {query,subject,term,error} = searchRequest(searchInput.value,searchSubject.value);
   if (error) {
     results.innerHTML = '';
@@ -2167,23 +2179,26 @@ function search() {
   }
   const terms = query ? [...new Set(query.split(/\s+/))] : [];
   const inScope = (id,volume) => (!subject || id===subject) && (!term || volume===term);
-  const courseMatches = terms.length || subject ? courseSearchIndex
+  const allCourseMatches = terms.length || subject ? courseSearchIndex
     .filter(({course})=>inScope(course.subjectId,course.term))
     .map(entry=>({...entry,score:terms.length ? searchScore(entry,terms) : 1}))
     .filter(entry=>entry.score>0)
-    .sort((a,b)=>b.score-a.score).slice(0,5) : [];
-  const listedCourses = new Set(courseMatches.map(({course})=>course.key));
-  const found = terms.length || subject ? topicSearchIndex
+    .sort((a,b)=>b.score-a.score) : [];
+  const courseMatches = allCourseMatches.slice(0,searchLimits.courses);
+  const listedCourses = new Set(allCourseMatches.map(({course})=>course.key));
+  const allTopicsFound = terms.length || subject ? topicSearchIndex
     .filter(({topic})=>inScope(topic.subject.id,topic.term) && !listedCourses.has(topic.key))
     .map(entry=>({topic:entry.topic, score:terms.length ? searchScore(entry,terms) : 1}))
-    .filter(result=>result.score>0).sort((a,b)=>b.score-a.score).slice(0,14).map(result=>result.topic) : [];
+    .filter(result=>result.score>0).sort((a,b)=>b.score-a.score).map(result=>result.topic) : [];
+  const found = allTopicsFound.slice(0,searchLimits.topics);
   const topics = found.map(t=>{
     const hasLesson = !!studyHref(t.key);
     const result = '<button class="search-result option" type="button" data-key="'+t.key+'" data-search-action="'+(hasLesson?'learn':'practice')+'"><div><strong>'+esc(t.title)+'</strong><small>'+esc(t.subject.name)+' · '+t.term+'册'+(hasLesson?' · 看讲解':'')+'</small></div></button>';
     const practice = hasLesson ? '<button class="btn secondary" type="button" data-key="'+t.key+'" data-search-action="practice" aria-label="练习'+esc(t.title)+'">做练习</button>' : '';
     return '<div class="search-entry">'+result+practice+'</div>';
   }).join('');
-  const matches = terms.length && inScope('english','上') ? findPhrases(query) : [];
+  const allPhraseMatches = terms.length && inScope('english','上') ? findPhrases(query) : [];
+  const matches = allPhraseMatches.slice(0,searchLimits.phrases);
   const phrases = matches.map(({entry:{question,unit}})=>{
     const source = unit===unitFourPhraseHandout ? '学案原编号' : '重点词组表';
     const action = '<button class="search-result option" type="button" data-phrase-id="'+question.id+'"><strong>'+esc(question.prompt)+'</strong>'+
@@ -2198,26 +2213,33 @@ function search() {
     return '<div class="search-entry"><button class="search-result option" type="button" data-search-course="'+esc(course.key)+'"><strong>'+
       esc(course.title)+'</strong><small>'+esc(name)+' · '+course.term+'册 · '+course.ids.length+' 题</small></button>'+lesson+'</div>';
   }).join('');
-  const phraseIds = new Set(matches.map(({entry})=>entry.question.id));
-  const questionMatches = terms.length && query.length>1 ? questionSearchIndex.flatMap(entry=>{
+  const phraseIds = new Set(allPhraseMatches.map(({entry})=>entry.question.id));
+  const allQuestionMatches = terms.length && query.length>1 ? questionSearchIndex.flatMap(entry=>{
     if (!inScope(entry.topic.subject.id,entry.topic.term) || phraseIds.has(entry.question.id)) return [];
     if (!terms.some(term=>term.length>1 && entry.title.includes(term))) return [];
     const score = searchScore(entry,terms);
     return score ? [{entry,score}] : [];
-  }).sort((a,b)=>b.score-a.score || a.entry.title.length-b.entry.title.length).slice(0,8) : [];
+  }).sort((a,b)=>b.score-a.score || a.entry.title.length-b.entry.title.length) : [];
+  const questionMatches = allQuestionMatches.slice(0,searchLimits.questions);
   const questions = questionMatches.map(({entry:{question,topic}})=>
     '<div class="search-entry"><button class="search-result option" type="button" data-search-question="'+esc(question.id)+'"><strong>'+
     esc(question.prompt)+'</strong><small>'+esc(topic.subject.name+' · '+topic.term+'册 · '+topic.title)+' · 练习这题</small></button></div>').join('');
-  const courseGroup = courses ? '<h3 class="search-heading">按课练习</h3>'+courses : '';
-  const topicGroup = topics ? '<h3 class="search-heading">知识点</h3>'+topics : '';
-  const phraseGroup = phrases ? '<h3 class="search-heading">重点词组</h3>'+phrases : '';
-  const questionGroup = questions ? '<h3 class="search-heading">题目</h3>'+questions : '';
+  const courseGroup = searchGroup('courses','按课练习','课程',courses,allCourseMatches.length,courseMatches.length);
+  const topicGroup = searchGroup('topics','知识点','知识点',topics,allTopicsFound.length,found.length);
+  const phraseGroup = searchGroup('phrases','重点词组','词组',phrases,allPhraseMatches.length,matches.length);
+  const questionGroup = searchGroup('questions','题目','题目',questions,allQuestionMatches.length,questionMatches.length);
   results.innerHTML = matches[0]?.score===3 ? phraseGroup+courseGroup+topicGroup+questionGroup :
     courseGroup+topicGroup+questionGroup+phraseGroup;
   const shown = found.length+matches.length+courseMatches.length+questionMatches.length;
-  searchStatus.textContent = shown ? '显示 '+shown+' 条匹配结果' : query ? '没有匹配结果，试试较短的关键词。' :
+  const total = allTopicsFound.length+allPhraseMatches.length+allCourseMatches.length+allQuestionMatches.length;
+  searchStatus.textContent = shown ? '已显示 '+shown+' / '+total+' 条匹配结果' : query || subject ? '没有匹配结果，试试较短的关键词或其他学科。' :
     '试试「七上地理气温年较差」「生物 蒸腾」或「英语第三单元第44条」。';
-  results.scrollTop = 0;
+  results.scrollTop = expanded ? previousScroll : 0;
+  if (expanded) {
+    const next = results.querySelector('[data-search-group="'+expanded+'"]')?.querySelectorAll('.search-result')[previousLimit];
+    next?.focus({preventScroll:true});
+    next?.scrollIntoView({block:'nearest'});
+  }
 }
 function openSearch() {
   if (dialog.open) return;
@@ -2242,6 +2264,11 @@ searchInput.addEventListener('keydown',event=>{
   }
 });
 dialog.addEventListener('click',event=>{
+  const more = event.target.closest('[data-search-more]');
+  if (more) {
+    search(more.dataset.searchMore);
+    return;
+  }
   if (event.target===dialog) {
     const rect=dialog.getBoundingClientRect();
     if (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) dialog.close();
