@@ -507,6 +507,17 @@ study-explainer{display:block;max-width:42rem;color:var(--ink)}
 .review-stage{background:#f4f3fc;border-radius:12px;padding:1rem;margin:.5rem 0}
 .review-stage strong{color:#50429c}.review-stage .review-caption{font-size:1.12rem;line-height:1.7;white-space:pre-wrap}
 .review-controls{display:flex;gap:.5rem;flex-wrap:wrap}.review-controls button{min-height:44px}
+.review-help{font-size:.875rem;line-height:1.6;color:var(--muted)}
+.review-speed{display:flex;align-items:center;gap:.7rem;margin-top:.8rem;font-size:.9375rem}
+.review-speed select{min-height:44px;font-size:1rem;padding:.4rem .7rem;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink)}
+.review-media,.review-file-picker{margin-top:1rem;padding:1rem;border:1px solid var(--line);border-radius:12px;min-width:0}
+.review-media h3{margin:0 0 .5rem;font-size:1rem}
+.review-media audio,.review-media video{display:block;width:100%;max-width:100%}
+.review-filename{font-size:.875rem;overflow-wrap:anywhere}
+.review-file-picker label{display:grid;gap:.7rem;font-weight:600}
+.review-file-picker input{width:100%;min-width:0;font-size:.875rem}
+.review-file-picker input::file-selector-button{min-height:44px;max-width:100%;margin-right:.5rem}
+.review-media .btn{min-height:44px}
 
 .mistake-row .explanation-clip>summary,.record-question>.explanation-clip>summary{width:fit-content;box-sizing:border-box;min-height:44px;align-content:center;padding:.6rem 1rem;background:#eeeafa;color:#45328c;border-radius:.65rem;font-weight:650}
 .explanation-clip>summary:focus-visible{outline:3px solid #5944aa;outline-offset:2px}

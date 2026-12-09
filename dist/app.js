@@ -1696,7 +1696,7 @@ const explanationClips = new Map([
   ['mid26-qingjiangpu-math-3','explain-score.mp4']
 ]);
 function explanationVideo(question) {
-  return '<details class="explanation-clip"><summary>看视频讲解 · 普通话配音</summary><study-explainer data-question="'+esc(question.id)+'"></study-explainer></details>';
+  return '<details class="explanation-clip"><summary>语音与视频讲解</summary><study-explainer data-question="'+esc(question.id)+'"></study-explainer></details>';
 }
 function answerExplanation(question,answer,withVideo=true) {
   const key=String(answer?.raw ?? '').normalize('NFKC').trim().replace(/^\+(?=\d)/,'').replace(/^(\d+)\s*分$/,'$1');
