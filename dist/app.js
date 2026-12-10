@@ -1693,10 +1693,12 @@ function controlAnswerAnimation(button) {
 
 const explanationClips = new Map([
   ['mid26-qingjiangpu-math-1','explain-direction.mp4'],
-  ['mid26-qingjiangpu-math-3','explain-score.mp4']
+  ['mid26-qingjiangpu-math-3','explain-score.mp4'],
+  ['hard-geo-two-map-routes','explain-map-routes.mp4']
 ]);
 function explanationVideo(question) {
-  return '<details class="explanation-clip"><summary>语音与视频讲解</summary><study-explainer data-question="'+esc(question.id)+'"></study-explainer></details>';
+  const hasVideo = explanationClips.has(question.id) || reviewRecordings.get(question.id)?.video;
+  return '<details class="explanation-clip"><summary>'+(hasVideo?'视频与语音讲解':'语音讲解')+'</summary><study-explainer data-question="'+esc(question.id)+'"></study-explainer></details>';
 }
 function answerExplanation(question,answer,withVideo=true) {
   const key=String(answer?.raw ?? '').normalize('NFKC').trim().replace(/^\+(?=\d)/,'').replace(/^(\d+)\s*分$/,'$1');

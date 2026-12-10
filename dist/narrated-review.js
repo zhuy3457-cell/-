@@ -102,12 +102,12 @@ if (typeof customElements!=='undefined') {
       this.scenes=reviewScenes(q);
       this.index=0;
       this.rate=1;
-      this.innerHTML='<p class="review-help">语音根据本题文字解析生成，音色由设备提供。可边听边看，也可手动切换步骤。</p>'+
+      this.innerHTML='<div class="review-recordings"></div><p class="review-help">语音根据本题文字解析生成，音色由设备提供。可边听边看，也可手动切换步骤。</p>'+
         '<div class="review-stage"><strong></strong><div class="review-figure"></div><p class="review-caption"></p></div>'+
         '<div class="review-controls"><button type="button" class="btn secondary" data-prev>上一步</button><button type="button" class="btn primary" data-play>播放语音</button><button type="button" class="btn secondary" data-next>下一步</button></div>'+
         '<label class="review-speed">播放速度 <select aria-label="讲解播放速度"><option value="0.75">0.75 倍</option><option value="1" selected>1 倍</option><option value="1.25">1.25 倍</option><option value="1.5">1.5 倍</option></select></label>'+
         '<p class="review-help">调整语速会从当前步骤重新朗读。</p><p data-speech-status role="status"></p>'+
-        '<div class="review-recordings"></div><div class="review-file-picker"><label>添加本题录音或视频<input type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.mov,.webm" aria-label="添加本题录音或视频"></label>'+
+        '<div class="review-file-picker"><label>添加本题录音或视频<input type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.mov,.webm" aria-label="添加本题录音或视频"></label>'+
         '<p class="review-help">可分别选择一份录音和一份视频。仅在本设备当前页面使用，刷新后需重新选择；不上传，也不随学习备份保存。</p><p data-file-status role="status"></p></div>';
       this.querySelector('[data-play]').onclick=()=>{
         if (playing===this && !this.paused) {
@@ -155,14 +155,18 @@ if (typeof customElements!=='undefined') {
     renderRecordings() {
       const recordings=reviewRecordings.get(this.dataset.question) || {};
       const clip=explanationClips.get(this.dataset.question);
+      const narrated=this.dataset.question==='hard-geo-two-map-routes';
+      const summary=this.sheet?.querySelector?.('summary');
+      if (summary) summary.textContent=clip || recordings.video ? '视频与语音讲解' : '语音讲解';
       let html='';
+      if (!clip && !recordings.video) html='<p class="review-help">本题暂无内置视频。可听语音讲解，或选择本地视频。</p>';
       for (const kind of ['audio','video']) {
         const local=recordings[kind];
         const url=local?.url || (kind==='video' ? clip : '');
         if (!url) continue;
-        const title=local ? (kind==='audio'?'本题录音':'本题视频') : '数轴演示（无声）';
-        html+='<section class="review-media"><h3>'+title+'</h3>'+(local?'<p class="review-filename">'+esc(local.name)+'</p>':'<p class="review-help">可单独播放演示；解题过程请听上方语音或阅读文字解析。</p>')+
-          '<'+kind+' controls playsinline preload="none" aria-label="'+title+'" src="'+esc(url)+'"></'+kind+'><p data-media-error role="status"></p>'+
+        const title=local ? (kind==='audio'?'本题录音':'本题视频') : narrated ? '比例尺与路线选择 · 配音视频' : '数轴演示（无声）';
+        html+='<section class="review-media"><h3>'+title+'</h3>'+(local?'<p class="review-filename">'+esc(local.name)+'</p>':narrated?'<p class="review-help">含计算画面、示意图和普通话合成配音。点击视频播放键观看。</p>':'<p class="review-help">可单独播放演示；解题过程请听上方语音或阅读文字解析。</p>')+
+          '<'+kind+' controls playsinline preload="none"'+(!local && narrated?' poster="explain-map-routes.webp"':'')+' aria-label="'+title+'" src="'+esc(url)+'"></'+kind+'><p data-media-error role="status"></p>'+
           (local?'<button type="button" class="btn secondary" data-remove-recording="'+kind+'">移除本题'+(kind==='audio'?'录音':'视频')+'</button>':'')+'</section>';
       }
       this.querySelector('.review-recordings').innerHTML=html;

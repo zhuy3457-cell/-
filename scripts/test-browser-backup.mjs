@@ -132,7 +132,7 @@ assert.doesNotMatch(practice.run('quizPage()'),/class="worked-solution"/);
 assert.doesNotMatch(practice.run('quizPage()'),/<study-explainer/);
 practice.run("state.session.answers[0]={id:worked.id,ok:true,raw:'合成答案',fields:[]};");
 assert.match(practice.run('quizPage()'),/正确(?:答案|结果).*<section class="worked-solution"><h2>解题思路与步骤<\/h2>.*<ol>/s);
-assert.match(practice.run('quizPage()'),/语音与视频讲解.*<study-explainer/s);
+assert.match(practice.run('quizPage()'),/语音讲解.*<study-explainer/s);
 practice.run('state.session.index=1;');
 assert.match(practice.run('quizPage()'),/本组答题回顾.*解题思路与步骤/s);
 for (const id of ['classroom-u4-welcome-reading-1','chinese-weekend-two-review-1','geo-124-weather-day']) {
@@ -1234,3 +1234,6 @@ practice.run('reviewRecordings.set("mid26-qingjiangpu-math-3",{audio:{name:"合�
 assert.equal(practice.run('JSON.stringify(backupPayload())'),beforeRecording);
 practice.run('reviewRecordings.clear()');
 console.log('语音与视频讲解在答后、错题和记录中可用；本地音视频关联不进入学习备份。');
+assert.match(practice.run('explanationVideo(questionById.get("hard-geo-two-map-routes"))'),/视频与语音讲解/);
+assert.doesNotMatch(practice.run('explanationVideo(questionById.get("bio-summary-cell-division"))'),/视频/);
+assert.equal(practice.run('explanationClips.size'),3);
