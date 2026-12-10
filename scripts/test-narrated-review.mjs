@@ -92,7 +92,7 @@ test('每题可同时关联录音与视频，更换和移除会释放旧地址�
   const b=setup();const a=b.mount(),c=b.mount('english-b');
   b.choose(a,recording('老师录音.mp3','audio/mpeg'));b.choose(a,recording('老师讲解.mp4','video/mp4'));
   assert.equal(a.media.length,2);assert.equal(c.media.length,0);assert.ok(a.media.every(media=>media.paused));
-  const first=a.media[0].src;b.choose(a,recording('新录音.m4a','audio/mp4'));assert.ok(b.revoked.includes(first));
+  const first=a.media.find(media=>media.tagName==='audio').src;b.choose(a,recording('新录音.m4a','audio/mp4'));assert.ok(b.revoked.includes(first));
   a.disconnectedCallback();const again=b.mount();assert.equal(again.media.length,2,'本页切题返回保留关联');
   again.removeButtons.find(button=>button.dataset.removeRecording==='video').onclick();
   assert.equal(again.media.find(media=>media.tagName==='video').src,'explain-score.mp4','移除本地视频后恢复自带演示');

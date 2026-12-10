@@ -590,3 +590,19 @@ study-explainer{display:block;max-width:42rem;color:var(--ink)}
 @media screen and (max-width:860px),screen and (pointer:coarse){
   #searchButton,#closeSearch,.mistake-subjects .btn,.mistake-status .btn{min-width:44px;min-height:44px}
 }
+
+/* Keep playback settings above the media and give narrow screens more viewing room. */
+study-explainer{width:100%;min-width:0;box-sizing:border-box}
+.review-section-title{margin:1.25rem 0 .4rem;font-size:1rem}
+.review-file-picker>summary{min-height:44px;display:list-item;align-content:center;font-weight:600}
+.review-file-picker[open]>summary{margin-bottom:.75rem}
+.review-media video{object-fit:contain}
+@media(max-width:570px){
+  #feedback{margin-inline:-8px;padding-inline:8px}
+  #feedback .worked-solution{padding:0;border:0;background:transparent}
+  .review-media{padding:0;border:0;margin-top:1rem}
+  .review-stage,.review-file-picker{padding:.75rem}
+  .review-controls{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:.35rem}
+  .review-controls .btn{padding-inline:.3rem;min-height:44px;width:100%}
+  .review-speed select{font-size:1rem}
+}
