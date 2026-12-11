@@ -606,3 +606,12 @@ study-explainer{width:100%;min-width:0;box-sizing:border-box}
   .review-controls .btn{padding-inline:.3rem;min-height:44px;width:100%}
   .review-speed select{font-size:1rem}
 }
+
+.video-library{display:grid;gap:1rem;max-width:52rem}
+.video-lesson{padding:1.2rem;border:1px solid var(--line);border-radius:14px;background:#fff;min-width:0}
+.video-lesson h2{font-size:1.15rem;margin:.35rem 0}
+.video-question{line-height:1.7;overflow-wrap:anywhere}
+.video-lesson>.btn{margin-top:1rem;min-height:44px}
+.video-lesson>.explanation-clip>summary{min-height:44px;align-content:center;font-weight:650}
+.video-library-entry{margin-block:1rem}
+@media(max-width:570px){.video-lesson{padding:.8rem}.video-library-entry .pack-entry-label{display:none}}

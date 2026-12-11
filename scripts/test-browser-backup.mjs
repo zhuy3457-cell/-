@@ -366,6 +366,28 @@ assert.equal(searchFor('地理七下季风').markup,'');
 assert.equal(searchBrowser.run('JSON.stringify(backupPayload())'),searchStateBefore,'搜索不会改变学习记录或备份');
 console.log('搜索四组均可展开至全部结果，计数、稳定顺序、去重、切换条件重置与学习记录隔离通过。');
 
+const videoStateBefore = searchBrowser.run('JSON.stringify(backupPayload())');
+assert.match(searchFor('林间').markup,/data-search-question="hard-geo-two-map-routes"/);
+assert.match(searchFor('无锡 林间','geography').markup,/配音视频/);
+assert.doesNotMatch(searchFor('林间','math').markup,/hard-geo-two-map-routes/);
+assert.doesNotMatch(searchFor('820米').markup,/hard-geo-two-map-routes/,'搜索不能通过未显示的答案匹配题目');
+const library = searchBrowser.run('videoLibraryPage()');
+assert.match(library,/3 道题 · 1 个配音视频 · 2 个无声演示/);
+assert.equal((library.match(/<study-explainer /g)||[]).length,3);
+assert.equal((library.match(/data-start="search-question\//g)||[]).length,3);
+assert.doesNotMatch(library,/<video|autoplay/,'视频保持延迟加载且不自动播放');
+assert.match(searchBrowser.run('home()'),/href="#videos"/);
+searchBrowser.run('location.hash="#videos"; render()');
+assert.match(searchBrowser.run('app.innerHTML'),/比例尺与路线选择/);
+assert.equal(searchBrowser.run('JSON.stringify(backupPayload())'),videoStateBefore,'查看视频目录不改学习状态');
+assert.equal(searchBrowser.run('videoQuestions().every(q=>isActiveQuestion(q.id))'),true);
+const videoPractice = browser();
+videoPractice.run('start("search-question/hard-geo-two-map-routes")');
+assert.equal(videoPractice.run('state.session.ids[0]'),'hard-geo-two-map-routes');
+assert.doesNotMatch(videoPractice.run('quizPage()'),/study-explainer/,'普通作答前仍不展示视频答案');
+console.log('视频目录覆盖已有媒体，材料搜索支持组合与学科筛选，查看目录不改备份或提前展示练习答案。');
+
+
 const mistakesBrowser = browser();
 mistakesBrowser.run(`
   const wrongMath = allQuestions.filter(question=>isActiveQuestion(question.id) && question.subject==='math' && question.options).slice(0,12);

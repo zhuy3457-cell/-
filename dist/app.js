@@ -283,7 +283,7 @@ const topicSearchIndex = allTopics.filter(visibleTopic).map(topic=>{
   };
 });
 const questionSearchIndex = topicSearchIndex.flatMap(({topic,title,scope})=>topic.questions.map(question=>({
-  question, topic, title:normalizeSearch(question.prompt), scope:title+' '+scope, detail:''
+  question, topic, title:normalizeSearch(question.prompt), scope:title+' '+scope, detail:normalizeSearch(question.material || '')
 })));
 searchSubject.innerHTML += activeSubjects.map(({id,name})=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('');
 const courseSearchIndex = [...courseByKey.values()].filter(course=>enabledStudyTerms.includes(course.term)).map(course=>{
@@ -410,7 +410,7 @@ function home() {
     '<div class="metrics" aria-label="今日学习概况">'+metric('今日已练',daily.length+' 题','violet','pencil')+
     metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+
     '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
-    subjectGrid()+
+    videoLibraryEntry()+subjectGrid()+
     '<section class="exam-home"><a class="exam-home-main" href="#midterms"><span class="subject-icon violet">'+icon('notebook')+
     '</span><span><strong>各市期中卷</strong><small>2026 年秋 · '+midtermCities.size+' 市期中选题</small></span></a>'+
     '<a class="btn secondary" href="#midterms/huaian/all">淮安选卷</a></section>'+
@@ -1696,6 +1696,29 @@ const explanationClips = new Map([
   ['mid26-qingjiangpu-math-3','explain-score.mp4'],
   ['hard-geo-two-map-routes','explain-map-routes.mp4']
 ]);
+const videoTitles = new Map([
+  ['hard-geo-two-map-routes','比例尺与路线选择'],
+  ['mid26-qingjiangpu-math-1','正负数与行走方向'],
+  ['mid26-qingjiangpu-math-3','平均分与成绩的增减']
+]);
+const videoKind = id => id==='hard-geo-two-map-routes' ? '配音视频' : '无声演示';
+function videoQuestions() {
+  return [...videoTitles.keys()].filter(id=>explanationClips.has(id) && isActiveQuestion(id)).map(id=>questionById.get(id));
+}
+function videoLibraryEntry() {
+  const count=videoQuestions().length;
+  return count ? '<a class="pack-entry video-library-entry" href="#videos"><span class="subject-icon violet">'+icon('monitor')+'</span><span><strong>视频讲解</strong><small>'+count+' 道题已有视频 · 可直接观看</small></span><span class="pack-entry-label">选题观看</span></a>' : '';
+}
+function videoLibraryPage() {
+  const questions=videoQuestions();
+  const voiced=questions.filter(q=>videoKind(q.id)==='配音视频').length;
+  return pageHead('视频讲解',questions.length+' 道题 · '+voiced+' 个配音视频 · '+(questions.length-voiced)+' 个无声演示',bankLink)+
+    '<p class="scope">展开即可观看，也可以先练习。其他题目可在答题后听分步语音讲解。</p><div class="video-library">'+questions.map(q=>{
+      const topic=topicByKey.get(q.topic);
+      return '<article class="video-lesson"><p class="scope">'+esc(topic.subject.name)+' · '+videoKind(q.id)+'</p><h2>'+esc(videoTitles.get(q.id))+'</h2><p class="video-question">'+esc(q.prompt)+'</p>'+
+        explanationVideo(q)+startButton('search-question/'+q.id,'练习这题','secondary')+'</article>';
+    }).join('')+'</div>';
+}
 function explanationVideo(question) {
   const hasVideo = explanationClips.has(question.id) || reviewRecordings.get(question.id)?.video;
   return '<details class="explanation-clip"><summary>'+(hasVideo?'视频与语音讲解':'语音讲解')+'</summary><study-explainer data-question="'+esc(question.id)+'"></study-explainer></details>';
@@ -1819,13 +1842,14 @@ function render(moveFocus = false) {
   }
   const subject = activeSubjectById.get(subjectId);
   const quizNav = ({'#home':'home','#mistakes':'mistakes','#stats':'stats','#favorites':'favorites'})[state.session?.back?.split('/')[0]] ?? 'bank';
-  const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',mixed:'bank',difficulty:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
+  const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',mixed:'bank',difficulty:'bank',videos:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
   for (const link of document.querySelectorAll('[data-nav]')) {
     if (link.dataset.nav===view) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
   document.querySelector('#mistakeBadge').textContent = mistakeIds().length || '';
-  if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+courseEntry()+specialtyEntries()+subjectGrid();
+  if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+videoLibraryEntry()+courseEntry()+specialtyEntries()+subjectGrid();
+  else if (page==='videos') app.innerHTML = videoLibraryPage();
   else if (page==='mixed') app.innerHTML = mixedPage(subject);
   else if (page==='pinyin-writing') {
     const lesson = pinyinByKey.get(subjectId);
@@ -2218,14 +2242,14 @@ function search(moreGroup) {
   const phraseIds = new Set(allPhraseMatches.map(({entry})=>entry.question.id));
   const allQuestionMatches = terms.length && query.length>1 ? questionSearchIndex.flatMap(entry=>{
     if (!inScope(entry.topic.subject.id,entry.topic.term) || phraseIds.has(entry.question.id)) return [];
-    if (!terms.some(term=>term.length>1 && entry.title.includes(term))) return [];
+    if (!terms.some(term=>term.length>1 && (entry.title.includes(term) || entry.detail.includes(term)))) return [];
     const score = searchScore(entry,terms);
     return score ? [{entry,score}] : [];
   }).sort((a,b)=>b.score-a.score || a.entry.title.length-b.entry.title.length) : [];
   const questionMatches = allQuestionMatches.slice(0,searchLimits.questions);
   const questions = questionMatches.map(({entry:{question,topic}})=>
     '<div class="search-entry"><button class="search-result option" type="button" data-search-question="'+esc(question.id)+'"><strong>'+
-    esc(question.prompt)+'</strong><small>'+esc(topic.subject.name+' · '+topic.term+'册 · '+topic.title)+' · 练习这题</small></button></div>').join('');
+    esc(question.prompt)+'</strong><small>'+esc(topic.subject.name+' · '+topic.term+'册 · '+topic.title)+(explanationClips.has(question.id)?' · '+videoKind(question.id):'')+' · 练习这题</small></button></div>').join('');
   const courseGroup = searchGroup('courses','按课练习','课程',courses,allCourseMatches.length,courseMatches.length);
   const topicGroup = searchGroup('topics','知识点','知识点',topics,allTopicsFound.length,found.length);
   const phraseGroup = searchGroup('phrases','重点词组','词组',phrases,allPhraseMatches.length,matches.length);
