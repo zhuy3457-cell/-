@@ -241,7 +241,9 @@ const courseCatalog = (() => {
     const extraPractice = upperExtraPractice[subject.id];
     const lessons = [...(namedCourses[subject.id]?.[term] ?? []),
       ...(term==='上' && extraPractice ? [topicCourse(extraPractice)] : []),
-      ...(term==='上' ? reviewLessons.filter(item=>item.subject===subject.id).map(item=>item.course) : [])];
+      ...(term==='上' ? reviewLessons.filter(item=>item.subject===subject.id).map(item=>item.course) : []),
+      ...(term==='上' ? (jiangsuUpperCollections[subject.id] ?? []).map(module=>
+        makeCourse(module.key,module.title,module.description,moduleGroups(module),[module.key],module.sources)) : [])];
     const textbookKeys = new Set(lessons.filter(course=>course.textbook).map(course=>course.key));
     const topics = subject.topics.filter(topic => topic.term === term && lessonByTopic.has(topic.key) &&
       !groupedTopicKeys.has(topic.key) && !textbookKeys.has(topic.key)).map(topic => topicCourse(topic.key, '知识点练习'));

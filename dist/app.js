@@ -256,6 +256,16 @@ for (const id of new Set(sevenUpperReview.map(module=>module.subject))) {
     byTopic:new Map(modules.map(module=>[module.key,module]))
   });
 }
+for (const [id,modules] of Object.entries(jiangsuUpperCollections)) {
+  const subject = activeSubjectById.get(id);
+  const route = id+'-public-study';
+  reviewCollections.set(route,{
+    subject:id,name:subject.name,icon:subject.icon,tone:subject.tone,
+    title:'江苏公开题型拓展',keywords:'江苏 七上 公开资料 期中 期末 拓展',
+    subtitle:'参考江苏公开试卷考点编写的 24 道原创练习，含完整材料和解析。进入主题可查看参考试卷链接。',
+    start:route,returnLabel:subject.name+'公开题型拓展',modules,byTopic:publicStudyByTopic[id]
+  });
+}
 const reviewRouteByTopic = new Map([...reviewCollections].flatMap(([route,collection])=>collection.modules.map(module=>[module.key,route])));
 const reviewRouteByStart = new Map([...reviewCollections].map(([route,collection])=>[collection.start,route]));
 const studyHref = key => visibleTopic(topicByKey.get(key))
@@ -385,7 +395,7 @@ function subjectGrid() {
   return '<section id="subjectList" aria-labelledby="subjectTitle"><div class="section-head"><div><h2 id="subjectTitle">选择学科</h2><p>'+termName()+' · 按知识点专项练习</p></div>'+termTabs()+'</div><div class="subject-grid">'+activeSubjects.map(subjectCard).join('')+'</div><p class="scope">题目按江苏七年级常见知识点编排，册次安排以各校教材为准。<a href="#difficulty">出题难度与参考资料</a></p></section>';
 }
 function publicStudyShortcuts() {
-  const links = ['chinese','math','english'].map(subject=>{
+  const links = ['chinese','math','english','history','civics','geography','biology'].map(subject=>{
     const route = subject+'-public-study';
     const collection = reviewCollections.get(route);
     const count = collection.modules.reduce((total,module)=>total+module.questions.length,0);

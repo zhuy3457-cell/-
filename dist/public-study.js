@@ -238,7 +238,7 @@ const publicStudyCollections = (() => {
     ])
   ];
 
-  return {english:englishTopics,math:mathTopics,chinese:chineseTopics};
+  return {english:englishTopics,math:mathTopics,chinese:chineseTopics,...jiangsuUpperCollections};
 })();
 
 const publicStudyByTopic = Object.fromEntries(Object.entries(publicStudyCollections).map(([subjectId,modules])=>
@@ -248,7 +248,7 @@ for (const [subjectId,modules] of Object.entries(publicStudyCollections)) {
   const subject = subjects.find(subject=>subject.id===subjectId);
   for (const module of modules) {
     subject.topics.push({
-      key:module.key,title:module.title,term:'上',description:module.description,
+      key:module.key,title:module.title,term:'上',description:module.description,sources:module.sources,
       questions:module.questions.map(question=>({...question,subject:subject.id,topic:module.key}))
     });
   }

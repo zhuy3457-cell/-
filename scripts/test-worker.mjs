@@ -127,6 +127,50 @@ test('four upper-term supplements expose sourced lessons and three gradeable que
     assert.equal(graded.correct,1);
   }
 });
+test('Jiangsu four-subject expansion has eight sourced courses with complete gradeable material',async ()=>{
+  const modules = [
+    ['history','js-upper-history-evidence','史前文明与先秦变革'],
+    ['history','js-upper-history-unity','秦汉统一与魏晋南北朝'],
+    ['civics','js-upper-civics-growth','初中成长与有效学习'],
+    ['civics','js-upper-civics-life','家庭集体与生命关怀'],
+    ['geography','js-upper-geo-position','经纬位置与地图计算'],
+    ['geography','js-upper-geo-environment','天气气候与海陆环境'],
+    ['biology','js-upper-bio-inquiry','科学探究与细胞观察'],
+    ['biology','js-upper-bio-ecology','生态关系与生物分类']
+  ];
+  const seen = new Set();
+  for (const [subject,key,title] of modules) {
+    const scope_id = 'course:'+key;
+    const lookup = await good('query_courses',{subject,query:title,term:'上'});
+    assert.ok(lookup.results.some(course=>course.scope_id===scope_id));
+    const lesson = await good('explain_topic',{scope_id});
+    assert.equal(lesson.teaching[0].topic,title);
+    assert.equal(lesson.sources.length,2);
+    assert.ok(lesson.sources.every(source=>source.url.startsWith('https://zy.21cnjy.com/')));
+    const practice = await good('draw_questions',{scope_id,count:15});
+    assert.equal(practice.questions.length,12);
+    for (const question of practice.questions) {
+      assert.equal(question.term,'上');
+      assert.ok(question.question_id.startsWith(key+'-'));
+      assert.ok(!seen.has(question.question_id));
+      seen.add(question.question_id);
+      assert.ok(!Object.hasOwn(question,'correct') && !Object.hasOwn(question,'explanation'));
+      if (key==='js-upper-geo-position' || (key==='js-upper-bio-inquiry' && Number(question.question_id.split('-').at(-1))<=6)) {
+        assert.ok(question.material?.length>80,question.question_id);
+      }
+    }
+    const graded = await good('grade_homework',{record:false,submissions:[{question_id:key+'-1',answer:'A'},{question_id:key+'-2',answer:'B'}]});
+    assert.equal(graded.correct,2,key);
+    assert.equal((await good('grade_homework',{record:false,submissions:[{question_id:key+'-1',answer:'D'}]})).correct,0);
+  }
+  assert.equal(seen.size,96);
+  for (const [id,answer] of [
+    ['js-upper-geo-position-7','1.8千米'],['js-upper-geo-position-8','300米'],
+    ['js-upper-geo-position-10','16.2℃'],['js-upper-geo-position-11','1∶15000'],
+    ['js-upper-geo-environment-1','29℃'],['js-upper-geo-environment-3','60%'],
+    ['js-upper-bio-inquiry-3','18粒'],['js-upper-bio-inquiry-7','200倍']
+  ]) assert.equal((await good('grade_homework',{record:false,submissions:[{question_id:id,answer}]})).correct,1,id);
+});
 test('hidden lower-term questions cannot be found or graded and their old attempts still sync',async ()=>{
   const scope_id = 'course:civics-online-protection';
   const id = 'civics-online-protection-1';
