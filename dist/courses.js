@@ -157,7 +157,9 @@ const courseCatalog = (() => {
     ], ['equation','web-math-models','math-equation-final-review','math-bar-model-review'], models.sources),
     makeCourse(mathHandout49a.key,mathHandout49a.title,mathHandout49a.description,
       moduleGroups(mathHandout49a),[mathHandout49a.key]),
-    topicCourse('geometry')
+    topicCourse('geometry'),
+    makeCourse(angleTopic.key,angleTopic.title,angleTopic.description,
+      mathFigures.slice(0,2).map(group=>({key:group.key,title:group.title,ids:group.ids})),[angleTopic.key])
   ];
 
   const historySources = [{
@@ -232,7 +234,7 @@ const courseCatalog = (() => {
     }))},
     biology: {上: [...biology,...biologyReviewModules.map(module=>topicCourse(module.key))]}
   };
-  const groupedTopicKeys = new Set(['dictation-upper', 'dictation-lower', 'rational', 'algebra', 'geometry']);
+  const groupedTopicKeys = new Set(['dictation-upper', 'dictation-lower', 'rational', 'algebra', 'geometry', angleTopic.key]);
   const reviewLessons = sevenUpperReview.map(module=>({
     subject:module.subject,
     course:makeCourse(module.key,module.title,module.description,moduleGroups(module),[module.key])

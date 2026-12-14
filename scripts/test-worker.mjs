@@ -1494,3 +1494,18 @@ test('private SQLite backup v3 restores only one owner, repeats safely and rolls
     migrate('import',target,'new');
   }
 });
+
+test('interactive angle lessons keep figures available and answers hidden until grading',async()=>{
+  const scope_id='course:math-angle-lab';
+  const lesson=await good('explain_topic',{scope_id});
+  assert.deepEqual(lesson.practice_groups.map(g=>g.question_count),[3,3]);
+  const {questions}=await good('draw_questions',{scope_id,count:6});
+  assert.equal(questions.length,6);
+  for (const q of questions) {
+    assert.equal(q.interactive_figure.url,origin+'/#figure/'+q.question_id);
+    assert.ok(!('correct' in q) && !('explanation' in q));
+  }
+  const result=await good('grade_homework',{record:false,submissions:['60','C','B','55','A','D']
+    .map((answer,i)=>({question_id:'angle-lab-'+(i+1),answer}))});
+  assert.equal(result.correct,6);
+});

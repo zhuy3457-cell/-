@@ -195,6 +195,8 @@ function questionView(question,origin) {
     material:question.material,
     table:question.table,
     number_line:question.numberLine,
+    ...(question.interactive ? {interactive_figure:{title:question.interactive,
+      url:new URL('/#figure/'+question.id,origin).href}} : {}),
     ...(question.diagram ? {diagram:publicDiagram(question.diagram,origin)} : {})
   };
 }

@@ -420,7 +420,7 @@ function specialtyEntries() {
 }
 function subjectGrid() {
   const done = correctQuestionIds();
-  return '<section id="subjectList" aria-labelledby="subjectTitle"><div class="section-head"><div><h2 id="subjectTitle">选择学科</h2><p>'+termName()+' · 按知识点专项练习</p></div>'+termTabs()+'</div><div class="subject-grid">'+activeSubjects.map(subject=>subjectCard(subject,done)).join('')+videoCard()+'</div><p class="scope">题目按江苏七年级常见知识点编排，册次安排以各校教材为准。<a href="#difficulty">出题难度与参考资料</a></p></section>';
+  return figureEntry()+'<section id="subjectList" aria-labelledby="subjectTitle"><div class="section-head"><div><h2 id="subjectTitle">选择学科</h2><p>'+termName()+' · 按知识点专项练习</p></div>'+termTabs()+'</div><div class="subject-grid">'+activeSubjects.map(subject=>subjectCard(subject,done)).join('')+videoCard()+'</div><p class="scope">题目按江苏七年级常见知识点编排，册次安排以各校教材为准。<a href="#difficulty">出题难度与参考资料</a></p></section>';
 }
 function publicStudyShortcuts() {
   const links = ['chinese','math','english','history','civics','geography','biology'].map(subject=>{
@@ -524,7 +524,7 @@ function subjectPage(subject) {
     return '<div class="row topic-row"><div><h3>'+topic.title+'</h3><p>'+topic.description+'</p><p>已答对 '+mastered+' / '+questions.length+' 题</p></div><div class="saved-actions">'+lessonLink(topic.key)+startButton(key,'做练习')+'</div></div>';
   }).join('');
   const review = state.term==='上' ? [...reviewCollections].filter(([,collection])=>collection.subject===subject.id).map(([route,collection])=>reviewEntry(route,collection)).join('') : '';
-  return pageHead(subject.name, termName()+' · 按知识点看讲解、做练习',bankLink)+courseEntry(subject)+review+advancedEntry(subject)+'<section><div class="section-head"><h2 class="group-title">知识点</h2><div class="section-actions">'+mixedLink(subject.id,'本学科组卷')+termTabs()+'</div></div>'+filters+
+  return pageHead(subject.name, termName()+' · 按知识点看讲解、做练习',bankLink)+figureEntry(subject)+courseEntry(subject)+review+advancedEntry(subject)+'<section><div class="section-head"><h2 class="group-title">知识点</h2><div class="section-actions">'+mixedLink(subject.id,'本学科组卷')+termTabs()+'</div></div>'+filters+
     (rows ? '<div class="topic-list">'+rows+'</div>' : '<p class="empty" role="status">本册暂无这个难度的题。可以选择「不限难度」查看所有知识点。</p>')+'</section>';
 }
 function courseEntry(subject) {
@@ -1441,13 +1441,20 @@ function start(key, backTarget, matchedIds) {
     label = unit.title+' · 单条默写';
     back = studyHref(unit.key);
     state.term = '上';
+  } else if (kind === 'figures') {
+    const group=figureByKey.get(id);
+    if (!group) return;
+    ids=group.ids;
+    label=activeSubjectById.get(group.subject).name+' · '+group.title;
+    back=backTarget==='#figures/'+group.subject?backTarget:'#figures';
   } else if (kind === 'search-question') {
     const question = questionById.get(id);
     if (!isActiveQuestion(id)) return;
     const topic = topicByKey.get(question.topic);
     ids = [id];
     label = topic.title+' · 单题练习';
-    back = studyHref(topic.key) || '#subject/'+topic.subject.id;
+    back = backTarget==='#figures/'+topic.subject.id && figureByQuestion.has(id)
+      ? backTarget : studyHref(topic.key) || '#subject/'+topic.subject.id;
     state.term = topic.term;
   } else if (kind === 'review-section' || kind === 'review-remaining') {
     const route = reviewRouteByTopic.get(id);
@@ -1807,7 +1814,7 @@ function answerExplanation(question,answer,withVideo=true) {
   return '<section class="worked-solution"><h2>'+title+'</h2>'+
     (hint?'<p class="answer-hint"><strong>订正提示</strong>　'+esc(hint)+'</p>':'')+
     (summary?'<p class="solution-overview">'+esc(summary)+'</p>':'')+
-    parts+(withVideo?explanationVideo(question):'')+(question.answerFrames ? answerAnimation(question) : diagramFigure(question.answerDiagram))+'</section>';
+    parts+questionFigure(question,true)+(withVideo?explanationVideo(question):'')+(question.answerFrames ? answerAnimation(question) : diagramFigure(question.answerDiagram))+'</section>';
 }
 function worksheetModule(session) {
   const [kind, key, group] = (session?.key ?? '').split('/');
@@ -1834,7 +1841,7 @@ function quizPage() {
   if (!isActiveSession(s)) return empty('选择一组练习','可以按学科与知识点开始练习。','pencil');
   const reviewBack = reviewCollections.get(s.back.slice(1).split('/')[0]);
   const backLabel = reviewBack?.returnLabel ?? (s.back.startsWith('#midterms') ? '各市期中卷' : s.back.startsWith('#mixed') ? '组卷设置' : s.back.startsWith('#learn/') ? '讲解'
-    : s.back.startsWith('#course/') ? '本课练习' : s.back.startsWith('#advanced') ? '综合提升' : s.back.startsWith('#packs') ? '专项题组' : ({'#mistakes':'错题本','#home':'首页','#stats':'学习记录','#favorites':'题目收藏'}[s.back.split('/')[0]] ?? '学科'));
+    : s.back.startsWith('#course/') ? '本课练习' : s.back.startsWith('#advanced') ? '综合提升' : s.back.startsWith('#packs') ? '专项题组' : ({'#figures':'互动图实验室','#mistakes':'错题本','#home':'首页','#stats':'学习记录','#favorites':'题目收藏'}[s.back.split('/')[0]] ?? '学科'));
   const back = '<a class="crumb" href="'+esc(s.back)+'">返回'+backLabel+'</a>';
   const paper = worksheetItems(s);
   if (endOfSession(s)) {
@@ -1890,7 +1897,7 @@ function quizPage() {
   const submitButton = submitted
     ? '<button type="button" class="btn primary" id="nextQuestion">'+(s.index+1===s.ids.length?'查看结果':'下一题')+'</button>'
     : '<button type="submit" class="btn primary" id="submitAnswer" '+(q.steps || q.blanks || value?'':'disabled')+'>提交答案</button>';
-  return '<section class="quiz">'+back+'<div class="quiz-meta"><span>'+esc(s.label)+'</span><span>第 '+(s.index+1)+' / '+s.ids.length+' 题</span></div><div class="track" role="progressbar" aria-label="练习进度" aria-valuenow="'+(s.index+(submitted?1:0))+'" aria-valuemax="'+s.ids.length+'"><div style="width:'+100*(s.index+(submitted?1:0))/s.ids.length+'%"></div></div><form class="question" id="questionForm"><div class="quiz-chips"><span class="chip">'+topic.subject.name+' · '+topic.term+'册 · '+(q.steps?'分步填空':q.blanks?'默写填空':q.options?'单选题':'填空题')+'</span><span class="chip level-'+level+'">'+difficultyName(level)+'</span>'+(stage?'<span class="chip">'+esc(stage)+'</span>':'')+'</div>'+readingMaterial(q,expanded,block)+'<h1>'+esc(prompt)+'</h1>'+locateBlank+options+feedback+'<div class="actions quiz-actions" role="group" aria-label="答题操作">'+favoriteButton(q.id)+submitButton+'</div></form></section>';
+  return '<section class="quiz">'+back+'<div class="quiz-meta"><span>'+esc(s.label)+'</span><span>第 '+(s.index+1)+' / '+s.ids.length+' 题</span></div><div class="track" role="progressbar" aria-label="练习进度" aria-valuenow="'+(s.index+(submitted?1:0))+'" aria-valuemax="'+s.ids.length+'"><div style="width:'+100*(s.index+(submitted?1:0))/s.ids.length+'%"></div></div><form class="question" id="questionForm"><div class="quiz-chips"><span class="chip">'+topic.subject.name+' · '+topic.term+'册 · '+(q.steps?'分步填空':q.blanks?'默写填空':q.options?'单选题':'填空题')+'</span><span class="chip level-'+level+'">'+difficultyName(level)+'</span>'+(stage?'<span class="chip">'+esc(stage)+'</span>':'')+'</div>'+readingMaterial(q,expanded,block)+'<h1>'+esc(prompt)+'</h1>'+(submitted?'':questionFigure(q))+locateBlank+options+feedback+'<div class="actions quiz-actions" role="group" aria-label="答题操作">'+favoriteButton(q.id)+submitButton+'</div></form></section>';
 }
 function render(moveFocus = false) {
   for (const audio of app.querySelectorAll?.('audio[data-listening-player]') ?? []) saveListeningPosition(audio,true);
@@ -1914,7 +1921,7 @@ function render(moveFocus = false) {
   }
   const subject = activeSubjectById.get(subjectId);
   const quizNav = ({'#home':'home','#mistakes':'mistakes','#stats':'stats','#favorites':'favorites'})[state.session?.back?.split('/')[0]] ?? 'bank';
-  const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',mixed:'bank',difficulty:'bank',videos:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
+  const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',mixed:'bank',difficulty:'bank',videos:'bank',figures:'bank',figure:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
   for (const link of document.querySelectorAll('[data-nav]')) {
     if (link.dataset.nav===view) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
@@ -1923,6 +1930,8 @@ function render(moveFocus = false) {
   document.querySelector('#mistakeBadge').textContent = mistakeIds().length || '';
   if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+courseEntry()+specialtyEntries()+subjectGrid();
   else if (page==='videos') app.innerHTML = videoLibraryPage();
+  else if (page==='figures') app.innerHTML = figureLibrary(subjectId);
+  else if (page==='figure') app.innerHTML = figurePreview(subjectId);
   else if (page==='mixed') app.innerHTML = mixedPage(subject);
   else if (page==='pinyin-writing') {
     const lesson = pinyinByKey.get(subjectId);

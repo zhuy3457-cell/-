@@ -766,3 +766,58 @@ kbd{border-color:#dfe8f2;background:#f6f9fc;color:#50657b}
   .mobile-brand{font-size:.94rem}
 }
 @media(prefers-reduced-motion:reduce){.subject-card,.btn{transition:none}.subject-card:hover{transform:none}}
+
+/* Interactive figures share the diary's squared paper and ink colours. */
+.figure-entry{display:flex;gap:16px;align-items:center;padding:13px 20px;margin:18px 0;border:1px solid #b8d8f2;background:linear-gradient(105deg,#f1f9ff,#e4f4ff 66%,#e3f7ed);border-radius:18px;box-shadow:0 3px 0 #d4e6f2}
+.figure-entry svg{width:54px;height:45px}
+.figure-entry span{display:flex;flex-wrap:wrap;align-items:center;gap:5px 16px}
+.figure-entry strong{font-size:1.14rem}
+.figure-entry small,.fig-card p,.fig-hint,.fig-caption{color:#465f78;font-size:.94rem;line-height:1.55}
+.figure-entry b{margin-left:auto;white-space:nowrap;font-size:.94rem;color:#175da1}
+.figure-entry:hover,.fig-card:hover{border-color:#79b4ed}
+.fig-tabs{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+.fig-tabs a{padding:10px clamp(8px,2vw,22px);border:1px solid #cfdfec;background:white;border-radius:16px;font-weight:600;color:#315574}
+.fig-tabs [aria-current]{color:white;background:#286bb1;border-color:#286bb1}
+.fig-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:18px;align-items:start}
+.fig-card,study-figure{display:block;background:white;border:1px solid #cedfeb;border-radius:18px;padding:16px;min-width:0;color:#1f3954}
+.fig-card{box-shadow:0 4px 0 #dfeef7}
+.fig-card-title,.fig-top,.fig-top>div,.fig-control,.fig-options{display:flex;align-items:center;gap:8px}
+.fig-card-title,.fig-top{justify-content:space-between;flex-wrap:wrap}
+.fig-card-title{margin:14px 0 6px}
+.fig-card h2{font-size:1.15rem}
+.fig-card-title span{font-size:.88rem;color:#436180}
+.fig-card p{min-height:3.2em}
+.fig-card .btn{margin:14px 0;width:100%}
+.fig-card summary{color:#34618b;text-align:center;padding:5px;cursor:pointer}
+.fig-card details a{display:block;line-height:1.55;border-top:1px solid #dfedf6;padding:12px 0;overflow-wrap:anywhere}
+.fig-card details a:hover{color:#175da1}
+study-figure{margin:14px 0 20px;line-height:1.5;box-shadow:0 3px 0 #dcecf7}
+.fig-top strong{font-size:1.05rem}
+study-figure button{color:#1c5897;background:#eef6ff;border:1px solid #c6dcf4;border-radius:12px;padding:7px 13px;font-weight:600;min-height:40px;font-size:.94rem}
+study-figure .fig-play,.fig-options [aria-pressed=true]{background:#266ab6;color:#fff;border-color:#266ab6}
+.fig-hint,.feedback .fig-hint{margin:7px 0 10px}
+svg.fig-stage{display:block;width:100%;height:auto;max-width:530px;margin:0 auto;border-radius:13px;background-color:#f6fbff;background-image:linear-gradient(#afcee531 1px,transparent 1px),linear-gradient(90deg,#afcee531 1px,transparent 1px);background-size:20px 20px;fill:#254560;user-select:none;-webkit-user-select:none}
+.fig-stage.fig-drag{touch-action:none;cursor:grab}
+.fig-stage.fig-drag:active{cursor:grabbing}
+.fig-caption,.feedback .fig-caption{margin:9px auto 11px;text-align:center;color:#305d82;overflow-wrap:anywhere}
+.fig-tools{border-top:1px dashed #b7d4ed;padding-top:6px}
+.fig-control{min-height:44px;justify-content:space-between;font-size:.94rem;font-weight:600}
+.fig-control input{flex:1;min-width:0;height:36px;accent-color:#2365a6;cursor:pointer}
+.fig-value{min-width:4em;text-align:right;color:#126064;font-variant-numeric:tabular-nums}
+.fig-options{flex-wrap:wrap;justify-content:flex-end}
+.fig-options button{padding:6px 16px}
+@media(max-width:570px){
+  .figure-entry{padding:11px;gap:9px;margin:14px 0}
+  .figure-entry svg{width:36px;height:34px}
+  .figure-entry span{display:grid;gap:2px}
+  .figure-entry strong{font-size:1rem}
+  .figure-entry small{font-size:.8rem}
+  .figure-entry b{font-size:.85rem}
+  .fig-tabs{gap:4px}.fig-tabs a{flex:1;text-align:center;font-size:.93rem;padding:9px 1px}
+  study-figure{margin-inline:-8px;padding:10px}
+  .fig-top{gap:4px}.fig-top strong{font-size:.96rem}
+  .fig-top>div{gap:4px}.fig-top button{font-size:.88rem;padding-inline:8px}
+  .fig-caption,.fig-hint{font-size:.9rem}
+  .fig-options button{padding-inline:10px}
+  .fig-grid{grid-template-columns:minmax(0,1fr)}
+}

@@ -34,11 +34,24 @@ const studyJson = vm.runInContext(`JSON.stringify({
     href:studyHref(key), lesson:lessonByTopic.get(key),
     review:reviewCollections.get(reviewRouteByTopic.get(key))?.byTopic.get(key)?.notes
   })),
-  questions:allQuestions,
+  questions:allQuestions.map(q=>figureByQuestion.has(q.id)?{...q,interactive:figureByQuestion.get(q.id).title}:q),
   courses:[...courseByKey.values()],
   packs:[...practicePacks].map(([key,data])=>({key,title:data.title,term:data.term,description:data.description,ids:data.ids,href:'#packs/'+key}))
 })`,context);
 const study = JSON.parse(studyJson);
+vm.runInContext(`
+  for (const [id,group] of figureByQuestion) {
+    const q=questionById.get(id);
+    if (!isActiveQuestion(id) || q.subject!==group.subject) throw new Error('互动图题号或学科不匹配 '+id);
+    for (const answered of [false,true]) {
+      const model=group.setup(q,answered,'check');
+      for (const values of [model.controls.map(c=>c.value),model.frame(0),model.frame(.5),model.frame(1)]) {
+        const {svg,caption}=model.draw(values);
+        if (!svg || !caption || /NaN|undefined|Infinity/.test(svg+caption)) throw new Error('互动图缺少图形或说明 '+id);
+      }
+    }
+  }
+`,context);
 const questions = new Set(study.questions.map(q=>q.id));
 assert.equal(questions.size,study.questions.length);
 for (const scope of [...study.topics,...study.courses,...study.packs]) {

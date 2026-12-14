@@ -1318,3 +1318,55 @@ console.log('语音与视频讲解在答后、错题和记录中可用；本地�
 assert.match(practice.run('explanationVideo(questionById.get("hard-geo-two-map-routes"))'),/视频与语音讲解/);
 assert.doesNotMatch(practice.run('explanationVideo(questionById.get("bio-summary-cell-division"))'),/视频/);
 assert.equal(practice.run('explanationClips.size'),3);
+
+const lab=browser();
+assert.match(lab.run('home()'),/href="#figures"/);
+assert.match(lab.run('figureLibrary("math")'),/两条角平分线/);
+assert.doesNotMatch(lab.run('figureLibrary("math")'),/玻片与视野/);
+assert.equal(lab.run('figureByKey.size'),15);
+assert.equal(lab.run('figureByQuestion.size'),118);
+lab.run(`
+  start('figures/angle-one','#figures/math');
+  location.hash='#quiz';
+  render();
+`);
+assert.match(lab.run('app.innerHTML'),/<study-figure data-id="angle-lab-1"><\/study-figure>/);
+assert.doesNotMatch(lab.run('app.innerHTML'),/60°|data-answered/);
+const beforeFigures=lab.run('JSON.stringify(backupPayload())');
+for (const id of lab.run('[...figureByQuestion.keys()]')) {
+  lab.context.testId=id;
+  assert.equal(lab.run(`[false,true].every(answered=>{
+    const q=questionById.get(testId),g=figureByQuestion.get(testId);
+    if (!isActiveQuestion(q.id) || g.subject!==q.subject) return false;
+    const model=g.setup(q,answered,'test');
+    const initial=model.controls.map(c=>c.value);
+    const states=[initial,model.controls.map(c=>c.min),model.controls.map(c=>c.max)];
+    for(let f=0;f<=20;f++) states.push(model.frame(f/20,initial));
+    if(model.drag) states.push(model.drag(312,176,initial).map((v,i)=>figureStep(model.controls[i],v)));
+    return states.every(values=>{
+      const {svg,caption}=model.draw(values);
+      return svg && caption && !/NaN|Infinity|undefined/.test(svg+caption) &&
+        values.length===initial.length && values.every((v,i)=>Number.isFinite(v) &&
+          v>=model.controls[i].min && v<=model.controls[i].max);
+    });
+  })`),true,id);
+}
+assert.equal(lab.run('JSON.stringify(backupPayload())'),beforeFigures);
+for (const [id,v,expected] of [[2,50,[60,10]],[5,40,[15,55]]]) {
+  lab.context.caseId='angle-lab-'+id;
+  lab.context.angle=v;
+  for (const side of [0,1]) {
+    lab.context.side=side;
+    const caption=lab.run('figureByQuestion.get(caseId).setup(questionById.get(caseId),true).draw([angle,70,side]).caption');
+    assert.ok(caption.endsWith('＝'+expected[side]+'°'),caption);
+  }
+}
+lab.run('document.querySelector("#answerInput").value="60";answer(state.session,questionById.get("angle-lab-1"))');
+assert.match(lab.run('app.innerHTML'),/答对了.*<study-figure data-id="angle-lab-1" data-answered/s);
+const restoredLab=browser();
+restoredLab.context.labData=JSON.parse(lab.run('JSON.stringify(backupPayload())'));
+restoredLab.run('mergeBackup(labData);mergeBackup(labData);location.hash="#quiz";render()');
+assert.equal(restoredLab.run('state.attempts.length'),1);
+assert.equal(restoredLab.run('state.session.back'),'#figures/math');
+assert.match(restoredLab.run('app.innerHTML'),/data-answered/);
+console.log('四科互动图、答前与答后、同侧与异侧、练习恢复和重复导入验证通过。');
