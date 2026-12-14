@@ -293,7 +293,8 @@ const topicSearchIndex = allTopics.filter(visibleTopic).map(topic=>{
   };
 });
 const questionSearchIndex = topicSearchIndex.flatMap(({topic,title,scope})=>topic.questions.map(question=>({
-  question, topic, title:normalizeSearch(question.prompt), scope:title+' '+scope, detail:normalizeSearch(question.material || '')
+  question, topic, title:normalizeSearch(question.prompt), scope:title+' '+scope, detail:normalizeSearch([question.material,question.table?.caption,...(question.table?.headers ?? []),
+    ...(question.table?.rows.flat() ?? [])].filter(Boolean).join(' '))
 })));
 searchSubject.innerHTML += activeSubjects.map(({id,name})=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('');
 const courseSearchIndex = [...courseByKey.values()].filter(course=>enabledStudyTerms.includes(course.term)).map(course=>{
@@ -1528,11 +1529,11 @@ function numberLineFigure(line) {
   return '<figure class="number-line" role="img" aria-label="'+esc(line.description)+'"><span class="number-line-axis" aria-hidden="true">'+marks+'</span></figure>';
 }
 function readingBlock(session, question) {
-  const hasTextOnly = item => item?.material && !item.table && !item.numberLine && !item.diagram;
-  if (!hasTextOnly(question)) return null;
+  const hasSharedMaterial = item => item?.material && !item.numberLine && !item.diagram;
+  if (!hasSharedMaterial(question)) return null;
   const sameText = id => {
     const item = questionById.get(id);
-    return hasTextOnly(item) && item.topic===question.topic && item.material===question.material;
+    return hasSharedMaterial(item) && item.topic===question.topic && item.material===question.material && item.table===question.table;
   };
   let first = session.index;
   let last = session.index;

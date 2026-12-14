@@ -155,8 +155,13 @@ test('Jiangsu four-subject expansion has eight sourced courses with complete gra
       assert.ok(!seen.has(question.question_id));
       seen.add(question.question_id);
       assert.ok(!Object.hasOwn(question,'correct') && !Object.hasOwn(question,'explanation'));
-      if (key==='js-upper-geo-position' || (key==='js-upper-bio-inquiry' && Number(question.question_id.split('-').at(-1))<=6)) {
-        assert.ok(question.material?.length>80,question.question_id);
+      const number = Number(question.question_id.split('-').at(-1));
+      if (key==='js-upper-geo-position' || (number<=6 && ['js-upper-geo-environment','js-upper-bio-inquiry'].includes(key))) {
+        assert.ok(question.material?.length && question.table?.caption,question.question_id);
+        assert.ok(question.table.rows.every(row=>row.length===question.table.headers.length));
+        const firstRow = key==='js-upper-geo-position' ? (number<=6 ? ['甲','32°N','118°E'] : ['一','6'])
+          : key==='js-upper-bio-inquiry' ? ['第1次','18','19'] : ['最低月均温（℃）','−4','6'];
+        assert.deepEqual(question.table.rows[0],firstRow);
       }
     }
     const graded = await good('grade_homework',{record:false,submissions:[{question_id:key+'-1',answer:'A'},{question_id:key+'-2',answer:'B'}]});
