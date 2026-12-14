@@ -39,6 +39,25 @@ function browser(fetch, saved = new Map(), scripts = sources) {
   return {context, run:code=>vm.runInContext(code,context), saved, handlers, viewEvents};
 }
 
+const diary = browser();
+const week = diary.run(`
+  const sample = activeSubjects.find(s=>s.id==='math');
+  const sampleId = topicsIn(sample)[0].questions[0].id;
+  state.attempts = [
+    {id:sampleId,date:'2026-12-27',ok:true},
+    {id:sampleId,date:'2026-12-28',ok:true},
+    {id:sampleId,date:'2027-01-03',ok:true},
+    {id:sampleId,date:'2027-01-03',ok:true}
+  ];
+  recentStudyWeek(new Date(2027,0,3))
+`);
+assert.match(week,/近 7 天练习了 2 天/);
+assert.match(week,/12月28日已练习/);
+assert.match(week,/1月3日已练习/);
+assert.match(diary.run('subjectCard(sample,correctQuestionIds())'),/已答对 1 \//);
+diary.run("state.attempts.push({id:sampleId,date:'2027-01-03',ok:false})");
+assert.match(diary.run('subjectCard(sample,correctQuestionIds())'),/已答对 0 \//);
+
 const source = browser();
 const payload = source.run(`
   const [a,b] = allQuestions.filter(question=>isActiveQuestion(question.id)).map(question=>question.id);

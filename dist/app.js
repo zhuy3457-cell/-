@@ -27,6 +27,7 @@ const strokes = {
 };
 const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + strokes[name] + '</svg>';
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
+document.querySelectorAll('[data-cat]').forEach(el=>el.innerHTML=diaryCat);
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#searchDialog');
 const searchInput = document.querySelector('#searchInput');
@@ -384,16 +385,42 @@ function mixedPage(subject) {
 function metric(title, value, tone, glyph) {
   return '<div class="metric"><span class="metric-icon '+tone+'">'+icon(glyph)+'</span><div class="metric-text"><small>'+title+'</small><strong>'+value+'</strong></div></div>';
 }
-function subjectCard(subject) {
+function subjectCard(subject,done) {
   const topics = topicsIn(subject);
-  return '<a class="subject-card" href="#subject/'+subject.id+'"><div class="subject-head"><span class="subject-icon '+subject.tone+'">'+icon(subject.icon)+'</span><h3>'+subject.name+'</h3></div><div class="subject-topics">'+topics.map(t => t.title).join(' · ')+'</div><div class="subject-foot"><span>'+topics.length+' 个知识点 · '+topics.reduce((sum,t) => sum+t.questions.length,0)+' 题</span><strong>去学习</strong></div></a>';
+  const questions = topics.flatMap(topic=>topic.questions);
+  const count = questions.filter(question=>done.has(question.id)).length;
+  const total = questions.length;
+  const width = total ? count*100/total : 0;
+  return '<a class="subject-card '+subject.tone+'" href="#subject/'+subject.id+'">'+
+    '<div class="subject-head"><span class="subject-icon">'+icon(subject.icon)+'</span><h3>'+subject.name+'</h3></div>'+
+    '<div class="subject-foot"><span>已答对 '+count+' / '+total+' 题</span><span>'+topics.length+' 个知识点</span></div>'+
+    '<div class="course-line" aria-hidden="true"><span style="width:'+width+'%"></span></div></a>';
+}
+function recentStudyWeek(today) {
+  const days = new Set(state.attempts.filter(item=>isActiveQuestion(item.id)).map(item=>item.date));
+  let studied = 0;
+  const stamps = Array.from({length:7},(_,i)=>{
+    const day = new Date(today.getFullYear(),today.getMonth(),today.getDate()-6+i);
+    const active = days.has(dateKey(day));
+    if (active) studied++;
+    return '<span class="day-stamp'+(active?' done':'')+'" aria-label="'+(day.getMonth()+1)+'月'+day.getDate()+'日'+
+      (active?'已练习':'暂无练习')+'"><small>'+'日一二三四五六'[day.getDay()]+'</small><i>'+(active?icon('check'):day.getDate())+'</i></span>';
+  }).join('');
+  return '<strong>近 7 天练习了 '+studied+' 天</strong><span class="week-strip">'+stamps+'</span>';
+}
+function videoCard() {
+  const count = videoQuestions().length;
+  if (!count) return '';
+  return '<a class="subject-card watch-card" href="#videos"><div class="subject-head"><span class="subject-icon">'+
+    icon('monitor')+'</span><h3>视频讲解</h3></div><span>'+count+' 道例题 · 选题观看</span></a>';
 }
 function specialtyEntries() {
   return '<div class="practice-entries">'+advancedEntry()+
     '<a class="pack-entry" href="#packs"><span class="subject-icon violet">'+icon('layers')+'</span><span><strong>江苏专项题组</strong><small>课堂同难度练习与期末应用题</small></span><span class="pack-entry-label">查看题组</span></a></div>';
 }
 function subjectGrid() {
-  return '<section id="subjectList" aria-labelledby="subjectTitle"><div class="section-head"><div><h2 id="subjectTitle">选择学科</h2><p>'+termName()+' · 按知识点专项练习</p></div>'+termTabs()+'</div><div class="subject-grid">'+activeSubjects.map(subjectCard).join('')+'</div><p class="scope">题目按江苏七年级常见知识点编排，册次安排以各校教材为准。<a href="#difficulty">出题难度与参考资料</a></p></section>';
+  const done = correctQuestionIds();
+  return '<section id="subjectList" aria-labelledby="subjectTitle"><div class="section-head"><div><h2 id="subjectTitle">选择学科</h2><p>'+termName()+' · 按知识点专项练习</p></div>'+termTabs()+'</div><div class="subject-grid">'+activeSubjects.map(subject=>subjectCard(subject,done)).join('')+videoCard()+'</div><p class="scope">题目按江苏七年级常见知识点编排，册次安排以各校教材为准。<a href="#difficulty">出题难度与参考资料</a></p></section>';
 }
 function publicStudyShortcuts() {
   const links = ['chinese','math','english','history','civics','geography','biology'].map(subject=>{
@@ -413,15 +440,19 @@ function home() {
     '<h2 class="group-title" id="homeResumeTitle">继续练习</h2><div class="home-resume-grid">'+resumable.map(session=>
       resumeCard(practiceKind(session)==='mistakes' ? '继续错题复练' : '继续上次练习',session.label,session)
     ).join('')+'</div></section>' : '';
-  return '<div class="home-page">'+continuation+'<section class="hero"><img class="hero-art" src="workbook.webp" alt="" fetchpriority="high">'+
-    '<div class="hero-content"><h1>今天想练哪一科？</h1><p>每日 5 题，复练错题，也练新题。</p><div class="hero-actions">'+
+  const today = new Date();
+  const dayLabel = (today.getMonth()+1)+' 月 '+today.getDate()+' 日　星期'+'日一二三四五六'[today.getDay()];
+  const greeting = today.getHours()<6 || today.getHours()>=18 ? '晚上好' : today.getHours()<12 ? '上午好' : '下午好';
+  return '<div class="home-page"><section class="hero">'+diaryArt+
+    '<div class="hero-content"><div class="diary-date">'+icon('notebook')+dayLabel+'</div>'+
+    '<h1><span class="hero-greeting">'+greeting+'，</span>今天练什么？</h1><p>每天 5 题，温故知新。</p><div class="hero-actions">'+
     startButton('daily','每日练习','primary','bolt')+
     '<a class="btn secondary" href="#course">'+icon('book')+'按课练习</a>'+mixedLink()+
     '</div></div></section>'+
     '<div class="metrics" aria-label="今日学习概况">'+metric('今日已练',daily.length+' 题','violet','pencil')+
     metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+
     '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
-    videoLibraryEntry()+subjectGrid()+
+    continuation+subjectGrid()+
     '<section class="exam-home"><a class="exam-home-main" href="#midterms"><span class="subject-icon violet">'+icon('notebook')+
     '</span><span><strong>各市期中卷</strong><small>2026 年秋 · '+midtermCities.size+' 市期中选题</small></span></a>'+
     '<a class="btn secondary" href="#midterms/huaian/all">淮安选卷</a></section>'+
@@ -1274,6 +1305,7 @@ function statsPage(subject, page) {
   const right = attempts.filter(a => a.ok);
   const days = new Set(attempts.map(a => a.date));
   return pageHead('学习记录','点开答题明细可以回看题目、正确答案和解析。',homeLink)+
+    '<div class="mobile-week">'+recentStudyWeek(new Date())+'</div>'+
     '<div class="metrics">'+metric('累计作答',attempts.length+' 题','violet','pencil')+metric('整体正确率',percent(right.length,attempts.length),'green','target')+metric('练习天数',days.size+' 天','orange','chart')+'</div>'+
     accountResume.panel()+studySyncPanel()+studyBackup()+historyList(subject,page)+priorityReview()+'<div class="section-head"><h2>分科进度</h2></div><div class="topic-list">'+activeSubjects.map(subject => {
       const tried = attempts.filter(a=>questionById.get(a.id)?.subject===subject.id);
@@ -1716,10 +1748,6 @@ const videoKind = id => id==='hard-geo-two-map-routes' ? '配音视频' : '无�
 function videoQuestions() {
   return [...videoTitles.keys()].filter(id=>explanationClips.has(id) && isActiveQuestion(id)).map(id=>questionById.get(id));
 }
-function videoLibraryEntry() {
-  const count=videoQuestions().length;
-  return count ? '<a class="pack-entry video-library-entry" href="#videos"><span class="subject-icon violet">'+icon('monitor')+'</span><span><strong>视频讲解</strong><small>'+count+' 道题已有视频 · 可直接观看</small></span><span class="pack-entry-label">选题观看</span></a>' : '';
-}
 function videoLibraryPage() {
   const questions=videoQuestions();
   const voiced=questions.filter(q=>videoKind(q.id)==='配音视频').length;
@@ -1858,8 +1886,9 @@ function render(moveFocus = false) {
     if (link.dataset.nav===view) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
+  document.querySelector('#weekNote').innerHTML = recentStudyWeek(new Date());
   document.querySelector('#mistakeBadge').textContent = mistakeIds().length || '';
-  if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+videoLibraryEntry()+courseEntry()+specialtyEntries()+subjectGrid();
+  if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+courseEntry()+specialtyEntries()+subjectGrid();
   else if (page==='videos') app.innerHTML = videoLibraryPage();
   else if (page==='mixed') app.innerHTML = mixedPage(subject);
   else if (page==='pinyin-writing') {
