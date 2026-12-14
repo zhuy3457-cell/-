@@ -1537,14 +1537,47 @@ function answer(current,currentQuestion) {
   rememberReadingView(current);
   save();
   render();
-  focusQuizFeedback();
+  focusQuizFeedback(ok);
 }
-function focusQuizFeedback() {
+function focusQuizFeedback(celebrate = false) {
   const feedback = app.querySelector('#feedback');
   if (!feedback) return false;
   feedback.focus({preventScroll:true});
   feedback.scrollIntoView({block:'start'});
+  if (celebrate) celebrateAnswer(feedback);
   return true;
+}
+function celebrateAnswer(feedback) {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !window.Element?.prototype.animate) return;
+  // Keep the burst inside this answer so changing questions removes it immediately.
+  const layer = document.createElement('div');
+  layer.className = 'answer-confetti';
+  layer.setAttribute('aria-hidden','true');
+  feedback.append(layer);
+  const colors = ['#ff7395','#4aa9ff','#ffb52e','#9874ef','#24c8a2','#ff8459'];
+  const width = layer.clientWidth;
+  const height = layer.clientHeight;
+  for (const side of [1,-1]) {
+    for (let i=0;i<24;i++) {
+      const piece = document.createElement('span');
+      piece.style.backgroundColor = colors[i%colors.length];
+      piece.style[side===1?'left':'right'] = '0';
+      layer.append(piece);
+      const drift = side * width * (.08 + Math.random() * .47);
+      const lift = height * (.24 + Math.random() * .36);
+      const spin = side * (270 + Math.random() * 540);
+      // Sample a rising and falling arc. The browser interpolates between points.
+      const frames = Array.from({length:13},(_,j)=>{
+        const t = j/12;
+        const x = drift * t * (2-t);
+        const y = -4 * lift * t * (1-t) + height * .24 * t*t;
+        return {transform:'translate('+x+'px,'+y+'px) rotate('+spin*t+'deg) rotateX('+720*t+'deg)',
+          opacity:Math.min(1,(1-t)*3)};
+      });
+      piece.animate(frames,{duration:1050+Math.random()*450,delay:Math.random()*85,fill:'both'});
+    }
+  }
+  setTimeout(()=>layer.remove(),1600);
 }
 function materialTable(table) {
   const columns = table.headers.map(header=>'<th scope="col">'+esc(header)+'</th>').join('');
@@ -1852,7 +1885,7 @@ function quizPage() {
     : (submitted.ok ? '' : '<p><b>你的答案</b>　'+esc(submitted.raw)+'</p>')+
       '<p><b>正确答案</b>　'+esc(q.correct)+'</p>' : '';
   const feedback = submitted ? '<section class="feedback '+(submitted.ok?'good':'bad')+'" id="feedback" aria-labelledby="feedbackTitle" tabindex="-1">'+
-    '<h2 id="feedbackTitle">'+(submitted.ok?'答对了':'答错了，已加入错题本')+'</h2>'+comparison+answerExplanation(q,submitted)+
+    '<h2 id="feedbackTitle">'+(submitted.ok?'答对了 <span aria-hidden="true">🎉</span>':'答错了，已加入错题本')+'</h2>'+comparison+answerExplanation(q,submitted)+
     lessonLink(q.topic,'crumb feedback-lesson')+'</section>' : '';
   const submitButton = submitted
     ? '<button type="button" class="btn primary" id="nextQuestion">'+(s.index+1===s.ids.length?'查看结果':'下一题')+'</button>'

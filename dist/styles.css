@@ -406,6 +406,11 @@ dialog::backdrop{background:#23193968}
 #feedback.good{background:#eaf7ef;border:1px solid #c2e6d0}
 #feedback.bad{background:#fff3f3;border:1px solid #efd0d4}
 #feedback.good #feedbackTitle{color:#116646}
+.answer-confetti{position:fixed;inset:0 0 0 var(--sidebar);max-width:1000px;margin-inline:auto;z-index:4;overflow:hidden;pointer-events:none;user-select:none}
+.answer-confetti span{position:absolute;top:66%;width:7px;height:14px;border-radius:2px}
+.answer-confetti span:nth-child(4n){width:9px;height:9px;border-radius:50%}
+.answer-confetti span:nth-child(5n){width:17px;height:17px;clip-path:polygon(50% 0,63% 35%,100% 38%,71% 61%,80% 100%,50% 78%,20% 100%,29% 61%,0 38%,37% 35%)}
+@media(prefers-reduced-motion:reduce){.answer-confetti{display:none}}
 #feedback.bad #feedbackTitle{color:#93303b}
 #feedback .worked-solution h2{color:#5036bd}
 

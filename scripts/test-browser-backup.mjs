@@ -36,7 +36,7 @@ function browser(fetch, saved = new Map(), scripts = sources) {
   });
   context.history = {replaceState(_state,_title,hash){context.location.hash=hash;}};
   for (const source of scripts) vm.runInContext(source,context);
-  return {context, run:code=>vm.runInContext(code,context), saved, handlers, viewEvents};
+  return {context, run:code=>vm.runInContext(code,context), saved, handlers, viewEvents, feedback};
 }
 
 const diary = browser();
@@ -462,6 +462,46 @@ focusBrowser.run(`
   save();
 `);
 const focusRestored = browser(undefined,new Map(focusBrowser.saved));
+function checkCelebration(correct,reduced) {
+  const device = browser(undefined,new Map(focusBrowser.saved));
+  resumeWithFocus(device);
+  const bursts = [];
+  class Piece {
+    style = {};
+    children = [];
+    setAttribute(name,value){this[name]=value;}
+    append(child){this.children.push(child);}
+    animate(frames,options){this.frames=frames; this.options=options;}
+    remove(){this.removed=true;}
+  }
+  device.context.window.Element = Piece;
+  device.context.window.matchMedia = query=>({matches:reduced && query.includes('prefers-reduced-motion')});
+  device.context.document.createElement = ()=>Object.assign(new Piece(),{clientWidth:390,clientHeight:844});
+  const timers = [];
+  device.context.setTimeout = (callback,ms)=>timers.push({callback,ms});
+  device.feedback.append = layer=>bursts.push(layer);
+  device.run(`
+    const question = questionById.get(state.session.ids[0]);
+    state.session.selected = question.options.find(option=>answerMatches(question,option)===${correct});
+  `);
+  const submit = ()=>device.handlers.get('submit')({preventDefault(){},target:{id:'questionForm'}});
+  submit();
+  submit();
+  resumeWithFocus(device);
+  assert.equal(device.run('state.attempts.length'),1);
+  assert.equal(device.run('app.innerHTML.includes("🎉")'),correct);
+  assert.equal(bursts.length,correct && !reduced ? 1 : 0);
+  if (!bursts.length) return;
+  const [layer] = bursts;
+  assert.equal(layer['aria-hidden'],'true');
+  for (const side of ['left','right']) assert.ok(layer.children.some(piece=>piece.style[side]==='0'));
+  const lastFrame = Math.max(...layer.children.map(({options})=>options.duration+options.delay));
+  for (const timer of timers.filter(timer=>timer.ms>=lastFrame && timer.ms<2000)) timer.callback();
+  assert.ok(layer.removed);
+}
+checkCelebration(true,false);
+checkCelebration(false,false);
+checkCelebration(true,true);
 const topEvents = [{type:'scrollTo',x:0,y:0},{type:'focus',target:'app',preventScroll:true}];
 const feedbackEvents = [{type:'focus',target:'feedback',preventScroll:true},
   {type:'scrollIntoView',target:'feedback',block:'start'}];
