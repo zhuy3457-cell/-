@@ -1456,6 +1456,46 @@ test('account resume is opt-in, owner-scoped and rejects stale concurrent writes
   assert.equal((await request(url+'?field=shortAnswerDrafts',{owner})).status,400);
 });
 
+const angleIds=['angle-lab-1','angle-lab-2','angle-lab-3'];
+const labSnapshot=(key,ids,ref)=>({
+  key,ids,label:'一条角平分线',back:'#figures/math',runRef:ref.repeat(32),
+  index:0,answers:[],selected:'60',draftTouched:true
+});
+const labSnapshots=[
+  labSnapshot('lab/figures/angle-one',angleIds,'a'),
+  labSnapshot('lab/figures/angle-one/0-2',[angleIds[0],angleIds[2]],'b'),
+  labSnapshot('lab/search-question/angle-lab-1',[angleIds[0]],'c')
+];
+
+test('lab resume fields keep group, subset and single drafts separate and reject mismatched ids',async()=>{
+  const url='/api/account-resume', owner='synthetic-lab';
+  const {account}=await (await request(url,{owner})).json();
+  const route=slot=>url+'?field='+encodeURIComponent('s:'+slot);
+  const post=(value,slot=value.key,base=null)=>request(route(slot),{
+    owner,method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Suxue-Account':account},
+    body:JSON.stringify({base,value})});
+  for (const snapshot of labSnapshots) assert.equal((await post(snapshot)).status,200);
+  const [group,subset,single]=labSnapshots;
+  for (const snapshot of labSnapshots) {
+    const {value}=await (await request(route(snapshot.key),{owner})).json();
+    assert.deepEqual(value,snapshot);
+  }
+  const initial=await (await request(route(single.key),{owner})).json();
+  const cleared={...single,selected:''};
+  assert.equal((await post(cleared,single.key,initial.digest)).status,200);
+  assert.equal((await post(single,single.key,initial.digest)).status,409);
+  assert.deepEqual((await (await request(route(single.key),{owner})).json()).value,cleared);
+  assert.equal((await post(single,'practice')).status,400);
+  assert.equal((await post(single,subset.key)).status,400);
+  for (const invalid of [
+    {...single,ids:[angleIds[1]]},
+    {...single,key:'lab/search-question/unit-check-3-1',ids:['unit-check-3-1']},
+    {...group,key:'lab/figures/unknown'}, {...group,ids:angleIds.slice(0,2)},
+    {...subset,key:group.key+'/0-3'}, {...subset,key:group.key+'/0-0',ids:[angleIds[0],angleIds[0]]},
+    {...subset,ids:[...subset.ids].reverse()}, {...subset,answers:[{id:angleIds[1],ok:true,raw:'C'}]}
+  ]) assert.equal((await post(invalid)).status,400,invalid.key);
+});
+
 test('private SQLite backup v3 restores only one owner, repeats safely and rolls back conflicts',async t=>{
   const {mkdtemp,rm,readFile,writeFile}=await import('node:fs/promises');
   const {tmpdir}=await import('node:os');
@@ -1473,22 +1513,35 @@ test('private SQLite backup v3 restores only one owner, repeats safely and rolls
   const lesson=JSON.stringify('spring'), digest=createHash('sha256').update(lesson).digest('hex');
   const insert='INSERT INTO study_resume_fields(owner_id,field,payload,digest) VALUES(?,?,?,?)';
   priv.prepare(insert).run('source','lesson',lesson,digest);
+  const labRow=snapshot=>{
+    const payload=JSON.stringify(snapshot);
+    return {field:'s:'+snapshot.key,payload,digest:createHash('sha256').update(payload).digest('hex')};
+  };
+  const drafts=labSnapshots.map(labRow);
+  for (const row of drafts) priv.prepare(insert).run('source',row.field,row.payload,row.digest);
   priv.prepare(insert).run('different','group',lesson,digest);
   const migrate=(mode,db,owner)=>execFileSync(process.execPath,[join(root,'scripts/migrate-study-data.mjs'),mode,db,owner,file],{stdio:'pipe'});
   migrate('export',old,'source');
   const data=JSON.parse(await readFile(file,'utf8'));
   assert.equal(data.version,3);
-  assert.deepEqual(data.resume,[{field:'lesson',digest,payload:lesson}]);
+  assert.deepEqual(data.resume,[{field:'lesson',digest,payload:lesson},...drafts]);
   migrate('import',target,'new');
   migrate('import',target,'new');
-  assert.equal(dest.prepare('SELECT count(*) n FROM study_resume_fields WHERE owner_id=?').get('new').n,1);
+  const rows=owner=>dest.prepare('SELECT field,payload,digest FROM study_resume_fields WHERE owner_id=? ORDER BY field')
+    .all(owner).map(row=>({...row}));
+  const restored=rows('new');
+  assert.deepEqual(restored,data.resume);
+  const wrong=labRow({...labSnapshots[1],ids:[angleIds[0],angleIds[1]]});
+  await writeFile(file,JSON.stringify({...data,resume:[data.resume[0],wrong]}));
+  assert.throws(()=>migrate('import',target,'mismatched'),/续答备份格式错误/);
+  assert.deepEqual(rows('mismatched'),[]);
   const second=JSON.stringify('rain');
   data.resume.unshift({field:'group',digest,payload:lesson});
   data.resume[1].digest=createHash('sha256').update(second).digest('hex');
   data.resume[1].payload=second;
   await writeFile(file,JSON.stringify(data));
   assert.throws(()=>migrate('import',target,'new'),/冲突/);
-  assert.deepEqual([...dest.prepare('SELECT field,payload FROM study_resume_fields').iterate()].map(r=>[r.field,r.payload]),[['lesson',lesson]]);
+  assert.deepEqual(rows('new'),restored);
   for (const version of [1,2]) {
     await writeFile(file,JSON.stringify({format:data.format,version,records:[],favorites:[]}));
     migrate('import',target,'new');

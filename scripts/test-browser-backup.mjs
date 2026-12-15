@@ -21,7 +21,7 @@ function browser(fetch, saved = new Map(), scripts = sources) {
     focus:options=>viewEvents.push({type:'focus',target:'feedback',preventScroll:options?.preventScroll}),
     scrollIntoView:options=>viewEvents.push({type:'scrollIntoView',target:'feedback',block:options?.block})
   };
-  const app = {innerHTML:'',
+  const app = {innerHTML:'',querySelectorAll:()=>[],
     focus:options=>viewEvents.push({type:'focus',target:'app',preventScroll:options?.preventScroll}),
     querySelector:selector=>selector==='#feedback' && /id="feedback"/.test(app.innerHTML) ? feedback : null,
     addEventListener:(type,handler)=>handlers.set(type,handler)};
@@ -1400,3 +1400,118 @@ assert.equal(resumedLibrary.run('state.session.ids.join()'),'angle-lab-1,angle-l
 assert.equal(resumedLibrary.run('figurePracticeIds(figureByKey.get("angle-one"),"4").length'),0);
 assert.equal(resumedLibrary.run('figurePracticeIds(figureByKey.get("angle-one"),"0-0").length'),0);
 console.log('今日星星去重、互动题搜索、收藏和错题筛选、组内选练范围与恢复通过。');
+
+// Keep a typed group answer while checking one question, a subset, or another lesson.
+const labDevice=browser();
+const labBackup=device=>JSON.parse(device.run('JSON.stringify(backupPayload())'));
+const labGroup='figures/angle-one', labItem='search-question/angle-lab-2';
+const openLab=(device,key,back='#figures/math')=>{
+  device.context.testKey=key;
+  device.context.testBack=back;
+  device.run('location.hash=testBack;render();start(testKey,testBack);location.hash="#quiz";render()');
+};
+openLab(labDevice,labGroup);
+const untouched=labBackup(labDevice);
+editAnswer(labDevice,'60');
+openLab(labDevice,labItem,'#figures/math?mode=saved');
+labDevice.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{option:'2'}}:null}});
+assert.equal(labDevice.run('state.session.selected'),'10° 和 60°');
+assert.match(labDevice.run('figurePreview("angle-lab-2")'),/继续这题/);
+assert.match(labDevice.run('figureLibrary("math")'),/其他未完成的互动练习.*#quiz\/lab\/figures\/angle-one/s);
+labDevice.run('start("search-question/angle-lab-2")');
+assert.equal(labDevice.run('state.session.back'),'#learn/math-angle-lab');
+openLab(labDevice,labItem,'#figures/math?mode=saved');
+assert.equal(labDevice.run('state.session.back'),'#figures/math?mode=saved');
+labDevice.run('location.hash="#quiz/lab/figures/angle-one";render()');
+assert.equal(labDevice.run('location.hash'),'#quiz');
+assert.equal(labDevice.run('state.session.selected'),'60');
+assert.match(labDevice.run('app.innerHTML'),/value="60"/);
+openLab(labDevice,labGroup+'/0-2','#figures/math?mode=saved');
+editAnswer(labDevice,'59');
+labDevice.run('start("daily")');
+const withDrafts=labBackup(labDevice);
+assert.equal(withDrafts.practiceProgress.length,1);
+assert.equal(withDrafts.practiceProgress[0].key,'daily');
+assert.equal(withDrafts.labProgress.length,3);
+assert.equal(withDrafts.attempts.length,0);
+assert.ok(!labDevice.run('Object.hasOwn(backupPayload(false,false),"labProgress")'));
+const labReload=browser(undefined,new Map(labDevice.saved));
+openLab(labReload,labGroup);
+assert.equal(labReload.run('state.session.selected'),'60');
+openLab(labReload,labItem);
+assert.equal(labReload.run('state.session.selected'),'10° 和 60°');
+openLab(labReload,labGroup+'/0-2');
+assert.equal(labReload.run('state.session.selected'),'59');
+assert.match(labReload.run('home()'),/继续每日练习/);
+labReload.run('location.hash="#quiz/lab/figures/missing";render()');
+assert.equal(labReload.run('location.hash'),'#figures');
+const labRestore=browser();
+restoreOn(labRestore,untouched);
+assert.match(restoreOn(labRestore,withDrafts),/已恢复 4 组练习进度/);
+assert.match(restoreOn(labRestore,withDrafts),/已恢复 0 组练习进度/);
+openLab(labRestore,labGroup);
+assert.equal(labRestore.run('state.session.selected'),'60');
+editAnswer(labRestore,'');
+const labCleared=browser(undefined,new Map(labRestore.saved));
+restoreOn(labCleared,withDrafts);
+openLab(labCleared,labGroup);
+assert.equal(labCleared.run('state.session.selected'),'');
+assert.equal(labCleared.run('state.session.draftTouched'),true);
+const badLab=structuredClone(withDrafts);
+badLab.labProgress.push(badLab.labProgress[0]);
+assert.throws(()=>restoreOn(labCleared,badLab),/练习进度有误/);
+assert.equal(labCleared.run('state.session.selected'),'');
+assert.equal(labCleared.run('validLabSession({key:"lab/figures/angle-one/2-0",ids:["angle-lab-3","angle-lab-1"]})'),false);
+assert.equal(labCleared.run('validLabSession({key:"lab/search-question/angle-lab-1",ids:["angle-lab-2"]})'),false);
+const oldLab=structuredClone(untouched);
+oldLab.practiceProgress=oldLab.labProgress;
+delete oldLab.labProgress;
+oldLab.practiceProgress[0].key=labGroup;
+oldLab.practiceProgress[0].selected='61';
+oldLab.practiceProgress[0].draftTouched=true;
+const labLegacy=browser();
+restoreOn(labLegacy,oldLab);
+openLab(labLegacy,labItem);
+openLab(labLegacy,labGroup);
+assert.equal(labLegacy.run('state.session.selected'),'61');
+assert.equal(labLegacy.run('state.session.runRef'),oldLab.practiceProgress[0].runRef);
+const oneLab=browser();
+openLab(oneLab,'search-question/angle-lab-1');
+oneLab.run('document.querySelector("#answerInput").value="60";answer(state.session,questionById.get("angle-lab-1"))');
+assert.match(oneLab.run('figurePreview("angle-lab-1")'),/查看本题反馈/);
+const oldRun=labBackup(oneLab);
+oneLab.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{},id:'nextQuestion'}:null}});
+assert.equal(oneLab.run('labResumeCards()'),'');
+openLab(oneLab,'search-question/angle-lab-1');
+editAnswer(oneLab,'58');
+const newRun=labBackup(oneLab);
+const otherLab=browser();
+restoreOn(otherLab,oldRun);
+restoreOn(otherLab,newRun);
+restoreOn(otherLab,oldRun);
+openLab(otherLab,'search-question/angle-lab-1');
+assert.equal(otherLab.run('state.session.selected'),'58');
+
+cloudFields.clear();
+cloudAccount=accountTag;
+const labPhone=cloudBrowser(), labPad=cloudBrowser();
+restoreOn(labPhone,withDrafts);
+await labPhone.run('accountResume.sync(true)');
+assert.equal(cloudFields.get('s:lab/figures/angle-one').value.selected,'60');
+assert.equal(cloudFields.get('s:lab/figures/angle-one/0-2').value.selected,'59');
+assert.equal(cloudFields.get('s:lab/search-question/angle-lab-2').value.selected,'10° 和 60°');
+await labPad.run('accountResume.sync(true)');
+openLab(labPad,labGroup);
+assert.equal(labPad.run('state.session.selected'),'60');
+editAnswer(labPad,'62');
+openLab(labPhone,labGroup);
+editAnswer(labPhone,'63');
+await labPhone.run('accountResume.sync()');
+await labPad.run('accountResume.sync()');
+assert.match(labPad.run('accountResume.panel()'),/都有修改.*一条角平分线/s);
+assert.equal(labPad.run('state.session.selected'),'62');
+await labPad.run('accountResume.choose(0,"remote")');
+assert.equal(labPad.run('state.session.selected'),'63');
+openLab(labPad,labItem);
+assert.equal(labPad.run('state.session.selected'),'10° 和 60°');
+console.log('互动图题组、筛选子集、单题与每日进度各自保留，旧版恢复、清空、换轮、返回和双端冲突处理通过。');

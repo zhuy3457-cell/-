@@ -28,6 +28,7 @@ for (const name of inputs) {
 }
 const studyJson = vm.runInContext(`JSON.stringify({
   enabledTerms:enabledStudyTerms,
+  figureIds:Object.fromEntries([...figureByKey].map(([key,group])=>[key,group.ids])),
   subjects:activeSubjects.map(({id,name})=>({id,name})),
   topics:allTopics.map(({key,title,term,description,subject,questions,sources})=>({
     key,title,term,description,subject:subject.id,ids:questions.map(q=>q.id),sources,

@@ -40,7 +40,7 @@ function practiceSnapshot(s) {
 
 const practiceRef = value => typeof value==='string' && /^[a-f0-9]{32}$/.test(value);
 function practiceSlot(session) {
-  if (/^paper(?:-item)?\//.test(session.key)) return session.key;
+  if (/^(?:paper(?:-item)?|lab)\//.test(session.key)) return session.key;
   return practiceKind(session);
 }
 
@@ -71,10 +71,11 @@ function exportPracticeProgress() {
     .filter(canResumePractice).map(practiceSnapshot).filter(Boolean);
 }
 
-function parsePracticeProgress(data) {
-  if (!Object.hasOwn(data,'practiceProgress')) return [];
-  const snapshots = Array.isArray(data.practiceProgress) ? data.practiceProgress.map(practiceSnapshot) : null;
-  if (!snapshots || snapshots.some(s=>!s) || new Set(snapshots.map(practiceSlot)).size!==snapshots.length) {
+function parsePracticeProgress({practiceProgress=[],labProgress=[]}) {
+  const snapshots = Array.isArray(practiceProgress) && Array.isArray(labProgress)
+    ? [...practiceProgress,...labProgress].map(practiceSnapshot) : null;
+  if (!snapshots || snapshots.some((s,i)=>!s || s.key.startsWith('lab/')!==(i>=practiceProgress.length)) ||
+      new Set(snapshots.map(practiceSlot)).size!==snapshots.length) {
     throw new Error('备份里的练习进度有误。请选择一份完整的备份文件。');
   }
   return snapshots;
@@ -83,6 +84,7 @@ function parsePracticeProgress(data) {
 function availablePractice(session) {
   if (!isActiveSession(session) || (session.dailyTerm && !enabledStudyTerms.includes(session.dailyTerm))) return false;
   const [kind,key,id] = session.key.split('/');
+  if (kind==='lab') return validLabSession(session);
   if (kind!=='paper' && kind!=='paper-item') return true;
   const paper = midtermPapers.get(key);
   if (!paper) return false;

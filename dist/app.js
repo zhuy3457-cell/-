@@ -119,6 +119,7 @@ const savedOrdinaryPractice = () => {
   return canResumePractice(session) ? session : undefined;
 };
 const resumeHref = session => session===state.session ? '#quiz' :
+  session.key.startsWith('lab/') ? '#quiz/'+session.key :
   '#quiz/'+(session===savedOrdinaryPractice() && session!==resumablePractice('practice') ? 'ordinary' : practiceKind(session));
 function activatePractice(session) {
   const previous = state.session;
@@ -444,8 +445,8 @@ function home() {
   const daily = state.attempts.filter(item=>item.date===todayKey && isActiveQuestion(item.id));
   const todaySession=[resumablePractice('practice'),savedOrdinaryPractice()].find(s=>s?.key==='daily' && s.dailyDate===todayKey);
   const single = state.session?.key.startsWith('paper-item/') && canResumePractice(state.session) ? state.session : null;
-  const resumable = [...new Set([single,resumablePractice('practice'),savedOrdinaryPractice(),
-    resumablePractice('mistakes')].filter(Boolean))];
+  const resumable = [single,resumablePractice('practice'),savedOrdinaryPractice(),
+    resumablePractice('mistakes')].filter((s,i,all)=>s && all.findIndex(other=>other?.key===s.key)===i);
   const continuation = resumable.length ? '<section class="home-resume" aria-labelledby="homeResumeTitle">'+
     '<h2 class="group-title" id="homeResumeTitle">继续练习</h2><div class="home-resume-grid">'+resumable.map(session=>
       resumeCard(practiceKind(session)==='mistakes' ? '继续错题复练' : '继续上次练习',session.label,session)
@@ -1033,7 +1034,11 @@ function attemptReferences(attempts) {
 function backupPayload(includeDrafts = false, includeLocalState = true) {
   const data = {format:backupSchema, version:1, attempts:attemptReferences(state.attempts), favorites:retainedFavoriteIds()};
   if (includeLocalState) {
-    data.practiceProgress = exportPracticeProgress();
+    // Keep v1 readers from interpreting multiple lab drafts as duplicate ordinary practice.
+    const progress = exportPracticeProgress();
+    data.practiceProgress = progress.filter(s=>!s.key.startsWith('lab/'));
+    const labProgress = progress.filter(s=>s.key.startsWith('lab/'));
+    if (labProgress.length) data.labProgress = labProgress;
     data.finishedPracticeRefs = Object.keys(state.finishedPracticeRefs);
     data.removedFavorites = [...new Set([...Object.keys(state.favoriteDecisions),...Object.keys(state.favoriteChanges)])]
       .filter(id=>questionById.has(id) && !state.favorites.includes(id) &&
@@ -1376,19 +1381,22 @@ function dailyQuestions(term = state.term, date = dateKey()) {
 }
 function start(key, backTarget, matchedIds) {
   let ids, label, back, worksheet;
+  if (key.startsWith('lab/')) key=key.slice(4);
   const [kind, id, term, count, difficulty] = key.split('/');
+  const lab = kind==='figures' || (kind==='search-question' && figureByQuestion.has(id));
   const questionSubject = kind==='one' ? questionById.get(id)?.subject : undefined;
   const allowedMistakeBack = [mistakesHref(questionSubject),mistakesHref(questionSubject,true),mistakesHref('',true)];
   const singleMistakeBack = allowedMistakeBack.includes(backTarget) ? backTarget : '#mistakes';
-  const current = kind==='session-mistakes' ? state.session :
+  const current = kind==='session-mistakes' ? state.session : lab ? savedLabPractice(key) :
     [savedPaperPractice(key),resumablePractice(isMistakePractice(key) ? 'mistakes' : 'practice'),savedOrdinaryPractice()]
       .find(session=>session?.key===key);
   const dailyDate = kind==='daily' ? dateKey() : null;
   const currentDailyTerm = current?.dailyTerm ?? topicByKey.get(questionById.get(current?.ids[0])?.topic)?.term;
   const sameDaily = !dailyDate || (currentDailyTerm===state.term && (current.dailyDate ?? dailyDate)===dailyDate);
-  if (current?.key===key && sameDaily && (!matchedIds || JSON.stringify(current.ids)===JSON.stringify(matchedIds)) && canResumePractice(current)) {
+  if ((lab || current?.key===key) && sameDaily && (!matchedIds || JSON.stringify(current?.ids)===JSON.stringify(matchedIds)) && canResumePractice(current)) {
     if (kind==='one') current.back = singleMistakeBack;
-    if (kind==='figures' || (kind==='search-question' && figureByQuestion.has(id))) current.back=labReturn(backTarget,current.back);
+    if (kind==='figures') current.back=labReturn(backTarget,current.back);
+    if (kind==='search-question') current.back=questionReturn(id,backTarget);
     if (kind==='paper-item') {
       if (!Object.hasOwn(state,'beforePaperItem')) state.beforePaperItem = state.session;
       state.session = current;
@@ -1456,16 +1464,17 @@ function start(key, backTarget, matchedIds) {
     const group=figureByKey.get(id);
     if (!group) return;
     ids=figurePracticeIds(group,term);
-    label=activeSubjectById.get(group.subject).name+' · '+group.title;
+    label=activeSubjectById.get(group.subject).name+' · '+group.title+
+      (term?'（第 '+term.split('-').map(n=>Number(n)+1).join('、')+' 题）':'');
     back=labReturn(backTarget,'#figures');
   } else if (kind === 'search-question') {
     const question = questionById.get(id);
     if (!isActiveQuestion(id)) return;
     const topic = topicByKey.get(question.topic);
     ids = [id];
-    label = topic.title+' · 单题练习';
-    const fallback=studyHref(topic.key) || '#subject/'+topic.subject.id;
-    back=figureByQuestion.has(id)?labReturn(backTarget,fallback):fallback;
+    const group = figureByQuestion.get(id);
+    label = group ? group.title+' · 单练第 '+(group.ids.indexOf(id)+1)+' 题' : topic.title+' · 单题练习';
+    back=questionReturn(id,backTarget);
     state.term = topic.term;
   } else if (kind === 'review-section' || kind === 'review-remaining') {
     const route = reviewRouteByTopic.get(id);
@@ -1528,7 +1537,7 @@ function start(key, backTarget, matchedIds) {
     label = '错题复练'; back = singleMistakeBack;
   } else return;
   if (!ids.length || !ids.every(isActiveQuestion)) return;
-  const nextSession = {key, ids, label, back, index:0, answers:[], selected:'',draftTouched:false,runRef:newStudyRef(),
+  const nextSession = {key:lab?'lab/'+key:key, ids, label, back, index:0, answers:[], selected:'',draftTouched:false,runRef:newStudyRef(),
     ...(worksheet ? {worksheet} : {}), ...(dailyDate ? {dailyDate,dailyTerm:state.term} : {})};
   if (kind==='paper-item') {
     if (!Object.hasOwn(state,'beforePaperItem')) state.beforePaperItem = state.session;
@@ -1924,6 +1933,15 @@ function render(moveFocus = false) {
     history.replaceState(null,'','#midterms');
     start('paper/'+subjectId);
     return;
+  }
+  if (page==='quiz' && subjectId==='lab') {
+    const session=state.practiceArchive[path.slice('quiz/'.length)];
+    if (!canResumePractice(session) || !validLabSession(session)) {
+      history.replaceState(null,'','#figures');
+      return render(moveFocus);
+    }
+    activatePractice(session);
+    history.replaceState(null,'','#quiz');
   }
   if (page==='quiz' && ['mistakes','practice','ordinary'].includes(subjectId)) {
     const session = subjectId==='ordinary' ? savedOrdinaryPractice() : resumablePractice(subjectId);

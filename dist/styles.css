@@ -870,6 +870,11 @@ html:has(.fig-focus[open]){overflow:hidden}
 .day-goal:hover b{text-decoration:underline}
 .home-page .metrics a:hover .metric{background:#f0f7ff}
 .lab-page{padding-top:7px}
+.lab-resumes{margin:-6px 0 18px}
+.lab-resumes summary{color:#225f96;font-weight:600;padding:11px 5px;cursor:pointer}
+.lab-page .practice-resume{display:flex;flex-direction:row;align-items:center;gap:10px}
+.lab-page .resume-details p{overflow-wrap:anywhere}
+.lab-page .resume-action{white-space:nowrap}
 .lab-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:15px;margin:12px 0 22px}
 .lab-heading h1{font-size:clamp(1.6rem,3.3vw,2.2rem);letter-spacing:-.03em;color:#1f405f}
 .lab-heading p{color:#445f79;margin-top:6px}

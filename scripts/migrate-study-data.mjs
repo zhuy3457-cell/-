@@ -2,6 +2,32 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
+import vm from 'node:vm';
+
+// Use the same field rules and ordered question lists as the Worker. Only trusted
+// project sources are executed here. Imported payloads are always parsed as JSON.
+async function resumeValidator(withLab) {
+  const context=vm.createContext({subjects:[{id:'math',topics:[]}],lessonByTopic:new Map()});
+  const load=async file=>vm.runInContext(await readFile(new URL('../'+file,import.meta.url),'utf8'),context,{filename:file});
+  if (withLab) {
+    for (const name of ['figure-math','figure-biology','figure-geography','figure-history','interactive-figures']) {
+      await load('dist/'+name+'.js');
+    }
+    vm.runInContext(`
+      const STUDY={figureIds:Object.fromEntries([...figureByKey].map(([key,group])=>[key,group.ids]))};
+      const questions=figureByQuestion;
+    `,context);
+  }
+  await load('worker/account-resume.js');
+  const {validResumeField,validResumeValue}=vm.runInContext('({validResumeField,validResumeValue})',context);
+  return row=>{
+    if (!row || !validResumeField(row.field) || typeof row.payload!=='string' || Buffer.byteLength(row.payload)>1400000 ||
+        createHash('sha256').update(row.payload).digest('hex')!==row.digest) return false;
+    const value=JSON.parse(row.payload);
+    if (row.field.startsWith('s:lab/')) return validResumeValue(row.field,value);
+    return value!==null && !(row.field.startsWith('s:') && typeof value?.key==='string' && value.key.startsWith('lab/'));
+  };
+}
 
 const [mode,database,owner,backup] = process.argv.slice(2);
 assert.ok(['export','import'].includes(mode) && database && owner && backup,
@@ -37,10 +63,9 @@ try {
       [0,1].includes(row.selected)) &&
       new Set(favorites.map(row=>row.event_ref)).size===favorites.length,'收藏备份格式错误');
     const resume=data.version<3 ? [] : data.resume;
-    assert.ok(Array.isArray(resume) && resume.every(row=>row && typeof row.field==='string' && row.field.length<=550 &&
-      /^(?:cursor|group|lesson|legacy|s:(?:practice|mistakes|paper(?:-item)?\/[A-Za-z0-9._~%/-]+)|f:[a-f0-9]{32}|[ir]:\p{Script=Han}{1,64})$/u.test(row.field) &&
-      typeof row.payload==='string' && Buffer.byteLength(row.payload)<=1400000 && JSON.parse(row.payload)!==null &&
-      createHash('sha256').update(row.payload).digest('hex')===row.digest) &&
+    assert.ok(Array.isArray(resume),'续答备份格式错误');
+    const validate=await resumeValidator(resume.some(row=>typeof row?.field==='string' && row.field.startsWith('s:lab/')));
+    assert.ok(resume.every(validate) &&
       new Set(resume.map(row=>row.field)).size===resume.length,'续答备份格式错误');
     const count = data.records.length;
     const existing = db.prepare(select+' AND attempt_ref = ?');

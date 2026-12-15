@@ -200,9 +200,47 @@ function labReturn(target,fallback){
 }
 function figurePracticeIds(group,subset){
   if (!subset) return group.ids;
-  if (!/^\d+(?:-\d+)*$/.test(subset)) return [];
-  const ids=subset.split('-').map(i=>group.ids[Number(i)]);
-  return ids.every(Boolean)&&new Set(ids).size===ids.length?ids:[];
+  const parts=subset.split('-');
+  if (!parts.every((s,i)=>/^(0|[1-9]\d*)$/.test(s) && Number(s)<group.ids.length &&
+      (!i || Number(s)>Number(parts[i-1])))) return [];
+  return parts.map(i=>group.ids[i]);
+}
+function validLabSession(session){
+  const [prefix,kind,id,subset,...extra]=session.key.split('/');
+  if (prefix!=='lab' || extra.length || subset==='') return false;
+  if (kind==='search-question') {
+    return subset===undefined && figureByQuestion.has(id) && session.ids.length===1 && session.ids[0]===id;
+  }
+  const group=kind==='figures' && figureByKey.get(id);
+  if (!group) return false;
+  const ids=figurePracticeIds(group,subset);
+  return ids.length>0 && ids.length===session.ids.length && ids.every((q,i)=>session.ids[i]===q);
+}
+function questionReturn(id,backTarget){
+  const topic=topicByKey.get(questionById.get(id).topic);
+  const fallback=studyHref(topic.key) || '#subject/'+topic.subject.id;
+  return figureByQuestion.has(id)?labReturn(backTarget,fallback):fallback;
+}
+function savedLabPractice(key){
+  // Prior versions put an interactive session in the ordinary slot. Finish it in place.
+  const slot='lab/'+key;
+  return [state.session,state.practiceArchive[slot],state.practiceArchive.practice]
+    .find(s=>(s?.key===slot || s?.key===key) && canResumePractice(s));
+}
+function labResumeCards(){
+  const sessions=new Map();
+  for (const s of [state.session,...Object.values(state.practiceArchive)]) {
+    if (!canResumePractice(s) || sessions.has(s.key)) continue;
+    const legacy=s.key.startsWith('figures/') || (s.key.startsWith('search-question/') && s.back.startsWith('#figures'));
+    if (!legacy && !s.key.startsWith('lab/')) continue;
+    if (s!==state.session && !s.draftTouched && !s.answers.length && !s.selected) continue;
+    sessions.set(s.key,s);
+  }
+  const [first,...rest]=sessions.values();
+  if (!first) return '';
+  const card=s=>resumeCard(!storageFailed && s.answers.length===s.index && s.draftTouched?'接着练 · 草稿已保存':'接着练',s.label,s);
+  return card(first)+(rest.length?'<details class="lab-resumes"><summary>其他未完成的互动练习（'+rest.length+'）</summary>'+
+    '<div class="home-resume-grid">'+rest.map(card).join('')+'</div></details>':'');
 }
 function figureResults(active,mode,query){
   const words=normalizeSearch(query).split(/\s+/).filter(Boolean);
@@ -211,7 +249,6 @@ function figureResults(active,mode,query){
   const matches={all:()=>true,fresh:id=>!tried.has(id),wrong:id=>wrong.has(id),saved:id=>saved.has(id)};
   const counts={all:0,fresh:0,wrong:0,saved:0};
   const back=labRoute(active,mode);
-  const current=resumablePractice('practice');
   const cards=[];
   for (const group of figureByKey.values()){
     if (active && group.subject!==active) continue;
@@ -229,7 +266,7 @@ function figureResults(active,mode,query){
     if (!ids.length) continue;
     const selected=ids.map(id=>group.ids.indexOf(id));
     const key='figures/'+group.key+(ids.length===group.ids.length?'':'/'+selected.join('-'));
-    const pending=current?.key===key;
+    const pending=savedLabPractice(key);
     const previewId=ids.find(id=>!done.has(id))??ids[0];
     const q=questionById.get(previewId);
     const model=group.setup(q,false,'sample-'+group.key);
@@ -268,8 +305,7 @@ function figureLibrary(subject,query=''){
   const filter=new URLSearchParams(query).get('mode');
   const mode=Object.hasOwn(figureModes,filter)?filter:'all';
   const tabs=['',...Object.keys(figureGroups)].map(id=>`<a href="${labRoute(id,mode)}" ${active===id?'aria-current="page"':''}>${id?activeSubjectById.get(id).name:'全部'}</a>`).join('');
-  const current=resumablePractice('practice');
-  const resume=current?.key.startsWith('figures/')?resumeCard('接着练',current.label,current):'';
+  const resume=labResumeCards();
   return `<section class="lab-page">
     ${homeLink}<div class="lab-heading">
       <div><h1>互动图实验室</h1><p>点开图形，拖一拖，再试着解题。</p></div>
@@ -285,8 +321,10 @@ function figurePreview(id,query=''){
   if (!q || !g) return figureLibrary();
   const params=new URLSearchParams(query);
   const back=labRoute(params.get('from')??g.subject,params.get('mode')||'all');
+  const pending=savedLabPractice('search-question/'+id);
+  const action=pending?(pending.answers.length?'查看本题反馈':'继续这题'):'练习这题';
   return `<section class="quiz"><a class="crumb" href="${back}">返回互动图实验室</a>
     <article class="question">${readingMaterial(q,true)}<h1>${esc(q.prompt)}</h1>${questionFigure(q)}
     ${q.options?'<ol class="record-options" type="A">'+q.options.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>':''}
-    <div class="actions">${favoriteButton(id)}${startButton('search-question/'+id,'练习这题','primary','pencil',back)}</div></article></section>`;
+    <div class="actions">${favoriteButton(id)}${startButton('search-question/'+id,action,'primary','pencil',back)}</div></article></section>`;
 }

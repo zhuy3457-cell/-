@@ -5,8 +5,34 @@ async function resumeDigest(text) {
 }
 const resumeAccountTag = owner => resumeDigest('suxue-account-resume-v1/'+owner);
 const resumeDigestPattern = /^[a-f0-9]{64}$/;
+// A lab slot identifies the exact questions, including the order of a filtered group.
+function labResumeIds(field) {
+  const match=/^s:lab\/(figures|search-question)\/([A-Za-z0-9._-]+)(?:\/(\d+(?:-\d+)*))?$/.exec(field);
+  if (!match || field.length>502) return null;
+  const [,kind,key,subset]=match;
+  if (kind==='search-question') {
+    return !subset && Object.values(STUDY.figureIds).some(ids=>ids.includes(key)) ? [key] : null;
+  }
+  if (!Object.hasOwn(STUDY.figureIds,key)) return null;
+  const ids=STUDY.figureIds[key];
+  if (!subset) return ids;
+  const positions=subset.split('-');
+  if (!positions.every((p,i)=>String(Number(p))===p && Number(p)<ids.length &&
+      (i===0 || Number(p)>Number(positions[i-1])))) return null;
+  return positions.map(p=>ids[p]);
+}
 function validResumeField(key) {
-  return typeof key==='string' && key.length<=550 && /^(?:cursor|group|lesson|legacy|s:(?:practice|mistakes|paper(?:-item)?\/[a-zA-Z0-9._~%/-]+)|f:[a-f0-9]{32}|[ir]:\p{Script=Han}{1,64})$/u.test(key);
+  if (typeof key!=='string' || key.length>550) return false;
+  if (key.startsWith('s:lab/')) return !!labResumeIds(key);
+  return /^(?:cursor|group|lesson|legacy|s:(?:practice|mistakes|paper(?:-item)?\/[a-zA-Z0-9._~%/-]+)|f:[a-f0-9]{32}|[ir]:\p{Script=Han}{1,64})$/u.test(key);
+}
+function matchesLabResume(key,value) {
+  if (!key.startsWith('s:lab/')) return !value.key.startsWith('lab/');
+  const ids=labResumeIds(key);
+  return ids && value.key===key.slice(2) && value.ids.length===ids.length &&
+    value.ids.every((id,i)=>id===ids[i]) &&
+    [value.index,value.index+1].includes(value.answers.length) && value.answers.length<=ids.length &&
+    value.answers.every((answer,i)=>answer?.id===ids[i]);
 }
 function validResumeValue(key,value) {
   if (key.startsWith('f:') || key==='legacy') return value===true;
@@ -17,7 +43,7 @@ function validResumeValue(key,value) {
     typeof value.key==='string' && /^[a-zA-Z0-9上下._~%/-]{1,500}$/.test(value.key) &&
     typeof value.runRef==='string' && /^[a-f0-9]{32}$/.test(value.runRef) && Array.isArray(value.ids) && value.ids.length>0 &&
     value.ids.every(id=>questions.has(id)) && Number.isSafeInteger(value.index) &&
-    value.index>=0 && value.index<=value.ids.length && Array.isArray(value.answers);
+    value.index>=0 && value.index<=value.ids.length && Array.isArray(value.answers) && matchesLabResume(key,value);
   if (key.startsWith('r:') && value===true) return true;
   return Array.isArray(value) && value.length===[...key.slice(2)].length &&
     value.every(cell=>Array.isArray(cell) && cell.every(stroke=>Array.isArray(stroke) &&
