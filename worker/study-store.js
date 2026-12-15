@@ -55,6 +55,63 @@ async function savedHomework(env,owner,id) {
   if (!row) throw new StudyError('当前账号没有这道作业的记录。');
   return {...row,id,reference:row.reference===null ? undefined : JSON.parse(row.reference)};
 }
+
+// Keep the original IDs (including older reviewed assignments with no answer key).
+// Only the signed-in destination is used for writes. Neither account nor row IDs
+// are part of a portable attempt.
+const homeworkColumns = `attempt_ref AS ref,question_id AS id,subject_id AS subject,term,
+  correct AS ok,study_date AS date,submitted_at AS time,homework_prompt AS prompt,
+  homework_reference AS reference,homework_explanation AS explanation`;
+const homeworkFields = ['ref','id','subject','term','ok','date','time','prompt','reference','explanation'];
+// Historical records can belong to a class that is no longer offered.
+const homeworkSubjects = new Set(STUDY.topics.map(topic=>topic.subject));
+function portableHomework({ref,id,subject,term,ok,date,time,prompt,reference,explanation}) {
+  return {ref,id,subject,term,ok:!!ok,date,time,prompt,reference:reference===null ? null : JSON.parse(reference),explanation};
+}
+async function homeworkPage(env,owner,after) {
+  const limit=20;
+  const {results}=await studyDb(env).prepare(`SELECT rowid AS cursor,${homeworkColumns} FROM study_attempts
+    WHERE owner_id=? AND homework_prompt IS NOT NULL AND rowid>? ORDER BY rowid LIMIT ?`)
+    .bind(owner,after,limit+1).all();
+  return {attempts:results.slice(0,limit).map(portableHomework),
+    next:results.length>limit ? results[limit-1].cursor : null};
+}
+function validHomeworkAttempt(row) {
+  if (!row || typeof row!=='object' || Array.isArray(row) ||
+      Object.keys(row).some(key=>!homeworkFields.includes(key))) return false;
+  const {ref,id,subject,term,ok,date,time,prompt,reference,explanation}=row;
+  const answerPart=value=>typeof value==='string' && value.length<=500;
+  return typeof ref==='string' && /^[a-zA-Z0-9._:-]{1,150}$/.test(ref) &&
+    typeof id==='string' && /^homework-[a-f0-9]{40}$/.test(id) && !questions.has(id) &&
+    homeworkSubjects.has(subject) && ['上','下'].includes(term) &&
+    typeof ok==='boolean' && validStudyDate(date) && Number.isSafeInteger(time) && time>=0 && time<=8640000000000000 &&
+    typeof prompt==='string' && !!prompt.trim() && prompt.length<=1500 &&
+    (reference===null || (answerPart(reference) && !!reference.trim()) ||
+      (Array.isArray(reference) && reference.length>=1 && reference.length<=20 && reference.every(answerPart))) &&
+    (explanation===null || (typeof explanation==='string' && explanation.length<=1200));
+}
+async function restoreHomework(env,owner,data) {
+  const rows=data?.attempts;
+  if (!Array.isArray(rows) || !rows.length || rows.length>20 || Object.keys(data).length!==1 ||
+      !rows.every(validHomeworkAttempt) || new Set(rows.map(row=>row.ref)).size!==rows.length) {
+    throw new StudyError('请选择完整的外部作业备份，每次恢复 1 至 20 条。');
+  }
+  const byRef=new Map(rows.map(row=>[row.ref,row]));
+  const query=studyDb(env).prepare(`SELECT ${homeworkColumns} FROM study_attempts
+    WHERE owner_id=? AND attempt_ref IN (${rows.map(()=>'?').join(',')})`).bind(owner,...byRef.keys());
+  async function existingCount() {
+    const {results}=await query.all();
+    return results.map(portableHomework).every(previous=>homeworkFields.every(key=>
+      JSON.stringify(previous[key])===JSON.stringify(byRef.get(previous.ref)[key]))) ? results.length : -1;
+  }
+  const conflict=()=>json({error:'作答编号与已有记录冲突，已保留账号中原有的内容。请保留原备份核对。'},409);
+  const existing=await existingCount();
+  if (existing<0) return conflict();
+  const added=await insertAttempts(env,owner,rows.map(row=>({...row,reference:row.reference ?? undefined})));
+  // A simultaneous import may have inserted the same reference after the check.
+  if (added+existing!==rows.length && await existingCount()!==rows.length) return conflict();
+  return json({added,duplicates:rows.length-added});
+}
 async function attemptsPage(env,owner,{subject,term,after = 0,limit = 300,bankOnly = false} = {}) {
   const filters = ['owner_id = ?','rowid > ?'];
   const binds = [owner,after];

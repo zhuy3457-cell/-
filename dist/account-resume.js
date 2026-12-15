@@ -243,5 +243,5 @@ const accountResume = (() => {
     if (item && ['local','remote'].includes(direction)) return sync(false,{...item,direction});
   }
   const allowed=account=>config.enabled && config.account===account;
-  return {init,schedule,sync,off,choose,panel,allowed};
+  return {init,schedule,sync,off,choose,panel,allowed,enabled:()=>config.enabled,matches:account=>!config.enabled || config.account===account};
 })();

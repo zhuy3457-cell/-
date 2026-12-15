@@ -320,6 +320,32 @@ async function favoritesSyncResponse(request,env,url) {
     return json({error:'暂时无法同步收藏，请稍后再试。'},500);
   }
 }
+async function homeworkResponse(request,env,url,owner) {
+  if (!['GET','POST'].includes(request.method)) {
+    return new Response(null,{status:405,headers:{Allow:'GET, POST','Cache-Control':'no-store'}});
+  }
+  // Browsers can omit Origin on same-origin GET. The account tag is mandatory
+  // on both methods, and writes also require the exact origin.
+  if ((request.method==='POST' || request.headers.has('Origin')) && request.headers.get('Origin')!==url.origin) {
+    return json({error:'请从练习室页面迁移作业。'},403);
+  }
+  try {
+    if (request.method==='POST') {
+      if (url.search) throw new StudyError('请勿指定目标账号。');
+      return await restoreHomework(env,owner,await boundedJson(request,1400000));
+    }
+    const after=url.searchParams.get('after') ?? '0';
+    if ([...url.searchParams.keys()].some(key=>key!=='after') || url.searchParams.getAll('after').length>1 ||
+        !/^(?:0|[1-9]\d*)$/.test(after) || !Number.isSafeInteger(Number(after))) throw new StudyError('作业备份页码无效。');
+    return json(await homeworkPage(env,owner,Number(after)));
+  } catch (error) {
+    if (error instanceof StudyError || error instanceof SyntaxError) {
+      return json({error:error instanceof SyntaxError ? '作业备份格式有误。' : error.message},400);
+    }
+    console.error('Homework transfer failed: '+error.name);
+    return json({error:'暂时无法迁移作业，请保留原备份后重试。'},503);
+  }
+}
 function staticResponse(request,path) {
   if (!['GET','HEAD'].includes(request.method)) return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
   const assetPath = path==='/' ? '/index.html' : path;
@@ -338,12 +364,15 @@ export default {
   fetch(request,env) {
     const url = new URL(request.url);
     if (url.pathname==='/mcp') return mcpResponse(request,env,url.origin);
+    if (url.pathname==='/api/offline-edition') return offlineEditionResponse(request.method,STATIC_ASSETS);
     if (url.pathname==='/api/account-resume') return accountResumeResponse(request,env,url);
-    if (request.headers.has('X-Suxue-Account') && ['/api/study-sync','/api/study-favorites'].includes(url.pathname)) {
+    if (url.pathname==='/api/study-homework' ||
+        (request.headers.has('X-Suxue-Account') && ['/api/study-sync','/api/study-favorites'].includes(url.pathname))) {
       return (async ()=>{
         const owner=request.headers.get('oai-authenticated-user-id');
         if (!owner) return json({error:'请先登录 ChatGPT 账号。'},401);
         if (await resumeAccountTag(owner)!==request.headers.get('X-Suxue-Account')) return json({error:'登录账号已更换。'},403);
+        if (url.pathname==='/api/study-homework') return homeworkResponse(request,env,url,owner);
         return url.pathname==='/api/study-sync' ? syncResponse(request,env,url) : favoritesSyncResponse(request,env,url);
       })();
     }

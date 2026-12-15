@@ -71,6 +71,40 @@ function exportPracticeProgress() {
     .filter(canResumePractice).map(practiceSnapshot).filter(Boolean);
 }
 
+// The legacy lists group exercises by type, so list order cannot identify the last open one.
+function exportPracticeCursor(progress) {
+  const refs = new Set(progress.map(s=>s.runRef));
+  const ref = session => session && refs.has(session.runRef) ? session.runRef : null;
+  const cursor = {active:ref(state.session),paused:ref(state.pausedPractice)};
+  if (Object.hasOwn(state,'beforePaperItem')) cursor.beforePaperItem = ref(state.beforePaperItem);
+  return cursor;
+}
+
+function validPracticeCursor(cursor) {
+  return cursor && typeof cursor==='object' && !Array.isArray(cursor) &&
+    [cursor.active,cursor.paused,cursor.beforePaperItem ?? null].every(ref=>ref===null || practiceRef(ref));
+}
+
+function restorePracticeCursor(cursor,progress) {
+  // Ignore missing, skipped or finished rounds. Never use a pointer to select an unrelated local draft.
+  function resolve(ref) {
+    if (!ref) return null;
+    const matches = progress.filter(s=>s.runRef===ref);
+    if (matches.length!==1) return null;
+    const saved = state.practiceArchive[practiceSlot(matches[0])];
+    return saved?.runRef===ref && canResumePractice(saved) ? saved : null;
+  }
+  const active = resolve(cursor.active);
+  if (!active) return;
+  state.session = active;
+  const paused = resolve(cursor.paused);
+  if (paused && paused!==active && !paused.key.startsWith('paper-item/')) state.pausedPractice = paused;
+  if (active.key.startsWith('paper-item/') && Object.hasOwn(cursor,'beforePaperItem')) {
+    const previous = resolve(cursor.beforePaperItem);
+    state.beforePaperItem = previous && !previous.key.startsWith('paper-item/') ? previous : null;
+  }
+}
+
 function parsePracticeProgress({practiceProgress=[],labProgress=[]}) {
   const snapshots = Array.isArray(practiceProgress) && Array.isArray(labProgress)
     ? [...practiceProgress,...labProgress].map(practiceSnapshot) : null;

@@ -1039,6 +1039,8 @@ function backupPayload(includeDrafts = false, includeLocalState = true) {
   if (includeLocalState) {
     // Keep v1 readers from interpreting multiple lab drafts as duplicate ordinary practice.
     const progress = exportPracticeProgress();
+    data.practiceCursor = exportPracticeCursor(progress);
+    data.displayPreferences = {difficulty:cleanLevel(state.difficulty),quietQuiz,largeQuiz};
     data.practiceProgress = progress.filter(s=>!s.key.startsWith('lab/'));
     const labProgress = progress.filter(s=>s.key.startsWith('lab/'));
     if (labProgress.length) data.labProgress = labProgress;
@@ -1069,7 +1071,7 @@ function exportBackup(includeDrafts) {
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function mergeBackup(data) {
+function mergeBackup(data,validateOnly=false) {
   if (data?.format !== backupSchema || data.version !== 1 || !Array.isArray(data.attempts) || !Array.isArray(data.favorites)) {
     throw new Error('无法识别备份格式。请选择从苏学练习室导出的 JSON 文件。');
   }
@@ -1085,7 +1087,11 @@ function mergeBackup(data) {
   const finished = data.finishedPracticeRefs ?? [];
   const removed = data.removedFavorites ?? [];
   const cleared = data.clearedDrafts ?? [];
+  const {practiceCursor,displayPreferences:prefs} = data;
   if (!valid || data.favorites.some(id=>typeof id!=='string') || !validDrafts ||
+      (practiceCursor!==undefined && !validPracticeCursor(practiceCursor)) ||
+      (prefs!==undefined && (!prefs || prefs.difficulty!==cleanLevel(prefs.difficulty) ||
+        typeof prefs.quietQuiz!=='boolean' || typeof prefs.largeQuiz!=='boolean')) ||
       !Array.isArray(finished) || !finished.every(practiceRef) ||
       !Array.isArray(removed) || !removed.every(id=>typeof id==='string') ||
       !Array.isArray(cleared) || !cleared.every(key=>typeof key==='string') ||
@@ -1093,6 +1099,11 @@ function mergeBackup(data) {
     throw new Error('备份里的记录有误。请选择一份完整的备份文件。');
   }
   const progress = parsePracticeProgress(data);
+  if (validateOnly) return;
+  const noLocalPractice = !Object.hasOwn(state,'beforePaperItem') &&
+    ![state.session,state.pausedPractice,...Object.values(state.practiceArchive)].some(canResumePractice);
+  const restoreDisplay = prefs && noLocalPractice && !state.attempts.length && state.difficulty==='all' &&
+    !Object.hasOwn(state,'quietQuiz') && !Object.hasOwn(state,'largeQuiz');
   let failedDrafts = 0;
   const writableClears = new Set();
   for (const key of cleared) {
@@ -1142,10 +1153,20 @@ function mergeBackup(data) {
   }
   state.favorites = [...bookmarks];
   const practice = mergePracticeProgress(progress,finished);
+  if (practiceCursor && noLocalPractice) restorePracticeCursor(practiceCursor,progress);
+  if (restoreDisplay) {
+    state.difficulty = prefs.difficulty;
+    state.quietQuiz = prefs.quietQuiz;
+    state.largeQuiz = prefs.largeQuiz;
+  }
   save();
   if (storageFailed) {
     state = original;
     throw new Error('无法写入学习记录，已保留本机状态。请保留备份文件，检查浏览器存储后重试。');
+  }
+  if (restoreDisplay) {
+    quietQuiz = state.quietQuiz;
+    largeQuiz = state.largeQuiz;
   }
   let restoredDrafts = 0;
   let keptDrafts = 0;
@@ -1327,7 +1348,7 @@ function statsPage(subject, page, query) {
   const attempts=journal.rows(), summary=journal.summary(attempts);
   const filter=journal.filters(query);
   const panel=accountResume.panel();
-  const toolsOpen=document.getElementById('studyTools')?.open || panel.includes('data-resume-choice') || syncNeedsSignIn;
+  const toolsOpen=location.hash==='#stats/sync' || document.getElementById('studyTools')?.open || panel.includes('data-resume-choice') || syncNeedsSignIn;
   const bySubject=activeSubjects.map(item=>{
     const tried=attempts.filter(a=>questionById.get(a.id).subject===item.id);
     const success=tried.filter(a=>a.ok);
@@ -1342,6 +1363,7 @@ function statsPage(subject, page, query) {
     journal.garden(attempts,filter,subject)+
     '<div class="metrics" aria-label="全科累计记录">'+metric('累计作答',attempts.length+' 次','violet','pencil')+
     metric('整体正确率',percent(summary.correct,attempts.length),'green','target')+metric('练习天数',summary.days+' 天','orange','chart')+'</div>'+
+    '<a href="#transfer" class="move-link">'+icon('download')+'<span><strong>换工作区</strong><small>带走练习室和进度，或从文件恢复</small></span></a>'+
     '<div class="journal-drawers"><details id="subjectReport" '+(document.getElementById('subjectReport')?.open?'open':'')+'>'+
     '<summary>'+icon('chart')+'分科进度与复练</summary>'+priorityReview()+'<div class="section-head"><h2>分科进度</h2></div><div class="topic-list">'+bySubject+'</div></details>'+
     '<details id="studyTools" '+(toolsOpen?'open':'')+'><summary>'+icon('download')+(panel?'同步与备份':'导入与备份')+'</summary>'+
@@ -1874,8 +1896,8 @@ function worksheetPrompt(question) {
   let blank = 0;
   return question.steps?.length>1 ? stem.replace(/_{3,}/g,()=>['①','②'][blank++] ?? '____') : stem;
 }
-// Display choices last only for this tab. Switching them must not rebuild the active answer form.
-let quietQuiz=false, largeQuiz=false;
+// Switching display preferences must not rebuild the active answer form.
+let quietQuiz=state.quietQuiz===true, largeQuiz=state.largeQuiz===true;
 function quizTools(q,back){
   return '<div class="quiz-toolbar">'+back+'<div role="group" aria-label="答题工具">'+scratchButton(q)+
     '<button type="button" data-quiz-tool="size" aria-pressed="'+largeQuiz+'"><b aria-hidden="true">Aa</b> 大字</button>'+
@@ -1894,6 +1916,9 @@ function setQuizTool(button){
     button.setAttribute('aria-pressed',String(quietQuiz));
     button.querySelector('span').textContent=quietQuiz?'退出专注':'专注';
   }
+  state.quietQuiz = quietQuiz;
+  state.largeQuiz = largeQuiz;
+  save();
 }
 function quizPage() {
   const s = state.session;
@@ -1962,7 +1987,7 @@ function render(moveFocus = false) {
   for (const audio of app.querySelectorAll?.('audio[data-listening-player]') ?? []) saveListeningPosition(audio,true);
   const [path,filterQuery] = location.hash.slice(1).split('?');
   const [page,subjectId,courseKey,recordPageNumber] = path.split('/');
-  if ((page!=='quiz' || subjectId) && Object.hasOwn(state,'beforePaperItem')) {
+  if (page!=='transfer' && (page!=='quiz' || subjectId) && Object.hasOwn(state,'beforePaperItem')) {
     rememberPractice();
     state.session = state.beforePaperItem;
     delete state.beforePaperItem;
@@ -1989,7 +2014,7 @@ function render(moveFocus = false) {
   }
   const subject = activeSubjectById.get(subjectId);
   const quizNav = ({'#home':'home','#mistakes':'mistakes','#stats':'stats','#favorites':'favorites'})[state.session?.back?.split('/')[0]] ?? 'bank';
-  const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',recall:'bank',mixed:'bank',difficulty:'bank',videos:'bank',figures:'bank',figure:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
+  const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',recall:'bank',mixed:'bank',difficulty:'bank',videos:'bank',figures:'bank',figure:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',transfer:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
   for (const link of document.querySelectorAll('[data-nav]')) {
     if (link.dataset.nav===view) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
@@ -2040,6 +2065,7 @@ function render(moveFocus = false) {
     }
   }
   else if (page==='favorites') app.innerHTML = favoritePage();
+  else if (page==='transfer') app.innerHTML = workspaceCopy.panel();
   else if (page==='stats') app.innerHTML = statsPage(historyScope(subjectId),Number(courseKey),filterQuery);
   else if (page==='record') app.innerHTML = recordPage(subjectId,courseKey,Number(recordPageNumber),filterQuery);
   else if (page==='quiz') app.innerHTML = quizPage();
@@ -2053,6 +2079,7 @@ function render(moveFocus = false) {
 app.addEventListener('click',event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.dataset.transfer!==undefined) return workspaceCopy.run(button.dataset.transfer);
   if (button.dataset.recall!==undefined) handleRecall(button);
   else if (button.dataset.quizTool!==undefined) setQuizTool(button);
   else if (button.dataset.labClear !== undefined) {
@@ -2208,6 +2235,11 @@ app.addEventListener('input',event=>{
   }
 });
 app.addEventListener('change',async event=>{
+  if (event.target.id==='moveInput') {
+    const file=event.target.files?.[0];
+    if(file) await workspaceCopy.run('file',file);
+    return;
+  }
   if (event.target.form?.id==='midtermFilter' && event.target.tagName==='SELECT') {
     event.target.form.requestSubmit();
     return;
@@ -2552,5 +2584,6 @@ for (const question of allQuestions) {
 }
 
 if (rememberPractice()) save();
+workspaceCopy.init();
 render();
 accountResume.init();

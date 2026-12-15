@@ -1659,3 +1659,168 @@ console.log('互动图题组、筛选子集、单题与每日进度各自保留�
   assert.match(j('historyList("biology",1,{week:"2025-01-02",result:"wrong"})'),/stats\/biology\/2\?week=2025-01-02&amp;result=wrong/);
   console.log('七日花园跨年和闰日、重复作答去重、错后订正、筛选分页返回、专注大字和备份隔离通过。');
 }
+
+// Separate v1 lists must retain the exact active exercise and the suspended one after a move.
+{
+  const oldDevice=browser();
+  fillBackupSource(oldDevice);
+  openLab(oldDevice,labGroup);
+  oldDevice.run('document.querySelector("#answerInput").value="60";answer(state.session,questionById.get("angle-lab-1"))');
+  clickNext(oldDevice);
+  oldDevice.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{option:'2'}}:null}});
+  oldDevice.run('state.difficulty="challenge"');
+  const toggle=(device,tool)=>device.handlers.get('click')({target:{closest:()=>({
+    dataset:{quizTool:tool},setAttribute(){},querySelector:()=>({}),closest:()=>({classList:{toggle(){}}})
+  })}});
+  toggle(oldDevice,'size'); toggle(oldDevice,'focus');
+  const snapshot=labBackup(oldDevice);
+  assert.deepEqual(snapshot.practiceCursor,{active:snapshot.labProgress[0].runRef,
+    paused:snapshot.practiceProgress.find(s=>s.key==='mistakes').runRef});
+  assert.deepEqual(snapshot.displayPreferences,{difficulty:'challenge',quietQuiz:true,largeQuiz:true});
+  assert.doesNotMatch(oldDevice.run('JSON.stringify(backupPayload(false,false))'),/practiceCursor|displayPreferences/);
+  const fresh=browser();
+  restoreOn(fresh,snapshot);
+  const freshReload=browser(undefined,new Map(fresh.saved));
+  restoreOn(freshReload,snapshot);
+  assert.equal(freshReload.run('state.session.key'),'lab/figures/angle-one');
+  assert.equal(freshReload.run('state.session.index'),1);
+  assert.equal(freshReload.run('state.session.selected'),'10° 和 60°');
+  assert.equal(freshReload.run('state.pausedPractice.selected'),'向西 2 米');
+  assert.equal(freshReload.run('state.difficulty'),'challenge');
+  assert.match(freshReload.run('quizPage()'),/quiet-quiz large-type.*第 2 \/ 3 题/s);
+  assert.equal(freshReload.run('state.attempts.length'),2);
+  freshReload.run('start("mistakes"); state.session.selected="新设备的答案"; state.difficulty="basic"');
+  toggle(freshReload,'size'); toggle(freshReload,'focus');
+  assert.match(restoreOn(freshReload,snapshot),/保留本机进度/);
+  assert.equal(freshReload.run('state.session.selected'),'新设备的答案');
+  assert.equal(freshReload.run('state.pausedPractice.selected'),'10° 和 60°');
+  assert.deepEqual(labBackup(freshReload).displayPreferences,{difficulty:'basic',quietQuiz:false,largeQuiz:false});
+
+  oldDevice.run('start("paper-item/qingjiangpu-math/"+midtermPapers.get("qingjiangpu-math").ids[1]);state.session.selected="95";save()');
+  const paperMove=labBackup(oldDevice);
+  assert.equal(paperMove.practiceCursor.beforePaperItem,snapshot.practiceCursor.active);
+  const paperTarget=browser();
+  restoreOn(paperTarget,paperMove);
+  paperTarget.run('location.hash="#quiz";render()');
+  assert.equal(paperTarget.run('state.session.selected'),'95');
+  paperTarget.run('location.hash="#midterms";render()');
+  assert.equal(paperTarget.run('state.session.runRef'),snapshot.practiceCursor.active);
+  assert.equal(paperTarget.run('state.pausedPractice.runRef'),snapshot.practiceCursor.paused);
+
+  const oldFormat=structuredClone(snapshot);
+  delete oldFormat.practiceCursor;
+  delete oldFormat.displayPreferences;
+  const oldRestore=browser();
+  restoreOn(oldRestore,oldFormat);
+  assert.equal(oldRestore.run('state.difficulty'),'all');
+  openLab(oldRestore,labGroup);
+  assert.equal(oldRestore.run('state.session.index'),1);
+  const finishedTarget=browser();
+  restoreOn(finishedTarget,{...snapshot,finishedPracticeRefs:[snapshot.practiceCursor.active]});
+  assert.notEqual(finishedTarget.run('state.session?.runRef'),snapshot.practiceCursor.active);
+  const invalidTarget=browser();
+  assert.throws(()=>restoreOn(invalidTarget,{...snapshot,practiceCursor:{active:'bad',paused:null}}),/记录有误/);
+  assert.throws(()=>restoreOn(invalidTarget,{...snapshot,displayPreferences:{...snapshot.displayPreferences,quietQuiz:1}}),/记录有误/);
+  assert.equal(invalidTarget.saved.size,0);
+  invalidTarget.context.localStorage.setItem=()=>{throw new Error('quota');};
+  assert.throws(()=>restoreOn(invalidTarget,snapshot),/无法写入学习记录/);
+  assert.equal(invalidTarget.run('quietQuiz || largeQuiz || state.difficulty!=="all"'),false);
+  console.log('换账号续练定位、互动图选项、单题返回、暂停复练、难度和显示偏好、旧版兼容、冲突与存储失败保护通过。');
+}
+
+// A personal HTML copy is an ordinary offline build plus one inert JSON snapshot.
+// Exercise the same handoff on the web and against a real CLI-built document.
+{
+  const old=browser();
+  const literal='在纸上比较 1 < 2 和 3 > 2。示例 </script><strong>原文</strong> & “文字” $&';
+  old.context.literal=literal;
+  old.run('start("daily"); localStorage.setItem([...shortAnswerDraftKeys][0],literal); save()');
+  openLab(old,labGroup);
+  old.run('document.querySelector("#answerInput").value="60";answer(state.session,questionById.get("angle-lab-1"))');
+  clickNext(old);
+  old.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{option:'2'}}:null}});
+  const local=JSON.parse(old.run('JSON.stringify(backupPayload(true))'));
+  assert.equal(local.practiceProgress[0].key,'daily');
+  assert.equal(local.labProgress[0].index,1);
+  const homework=[{id:'homework-'+'5'.repeat(40),ref:'review:synthetic:0',subject:'math',term:'上',ok:false,
+    date:'2026-12-10',time:1796851200000,prompt:literal,reference:['1 < 2','3 > 2'],explanation:'保留 <b>符号</b>'}];
+  const item=local.labProgress[0], complete='c'.repeat(32);
+  const fields=[['s:practice',local.practiceProgress[0]],['s:'+item.key,item],['cursor',item.runRef],
+    ['f:'+complete,true],['group','spring'],['lesson','spring'],['i:酝酿',[[[[10,20]]],[]]],
+    ['r:酝酿',[[],[[[30,40]]]]],['r:镶边',true]];
+  const cloudAttempts=[local.attempts[0],{id:'cells-1',ref:'synthetic-remote',ok:false,date:'2026-12-11',time:1}];
+  const copy=old.run('workspaceCopy');
+  const cloud=copy.cloudBackup(cloudAttempts,['cells-1'],fields);
+  assert.equal(cloud.practiceCursor.active,item.runRef);
+  assert.equal(cloud.finishedPracticeRefs[0],complete);
+  assert.equal(cloud.labProgress[0].selected,'10° 和 60°');
+  assert.equal(cloud.pinyinWriting.mastered['镶边'],true);
+  assert.throws(()=>copy.cloudBackup([],[],[['s:practice',item]]),/无法核对/);
+  const pack={createdAt:'2026-12-15T02:00:00.000Z',local,cloud,homework};
+  const encoded=await copy.seal(pack);
+  assert.doesNotMatch(encoded,/</);
+  const marker='<script id="suxue-snapshot" type="application/json"></script>';
+  const shell=process.argv[2]?html:'<!doctype html><html data-offline lang="zh-CN"><body>'+marker+'</body></html>';
+  const file=copy.insert(shell,encoded);
+  assert.equal(file.split('</script>').length,shell.split('</script>').length);
+  assert.ok(!file.includes(literal));
+  assert.throws(()=>copy.insert(file,encoded),/版本不匹配/);
+  assert.throws(()=>copy.insert(shell+marker,encoded),/版本不匹配/);
+
+  const fresh=browser();
+  const moved=fresh.run('workspaceCopy');
+  const parsed=await moved.parse(file);
+  assert.equal(parsed.homework[0].prompt,literal);
+  assert.equal((await moved.parse(encoded)).local.shortAnswerDrafts[0].text,literal);
+  assert.equal((await moved.parse(JSON.stringify(local))).legacy,true);
+  await assert.rejects(moved.parse(shell),/没有个人存档/);
+  const damaged=JSON.parse(encoded);
+  damaged.payload+=' ';
+  await assert.rejects(moved.parse(JSON.stringify(damaged)),/校验失败/);
+  await assert.rejects(moved.parse(encoded.slice(0,-4)));
+  const broken={...pack,cloud:{...cloud,practiceProgress:[{...cloud.practiceProgress[0],index:-1}]}};
+  assert.throws(()=>moved.apply(broken),/进度有误/);
+  await assert.rejects(moved.seal(broken),/进度有误/);
+  assert.equal(fresh.saved.size,0,'仅核对或损坏的存档不能写入设备');
+  assert.equal(fresh.run('state.attempts.length'),0);
+  assert.match(moved.apply(parsed),/已合并 1 条答题记录/);
+  assert.match(moved.apply(parsed),/已合并 0 条答题记录/);
+  assert.equal(fresh.run('state.attempts.length'),2);
+  assert.equal(fresh.run('favoriteIds().join()'),'cells-1');
+  assert.equal(fresh.run('mistakeIds().join()'),'cells-1');
+  assert.equal(fresh.run('state.session.runRef'),item.runRef);
+  assert.equal(fresh.run('state.session.selected'),'10° 和 60°');
+  assert.equal(fresh.run('savedOrdinaryPractice().key'),'daily');
+  assert.equal(fresh.saved.get(local.shortAnswerDrafts[0].key),literal);
+  assert.equal(fresh.run('readPinyinWritingSnapshot().review["酝酿"][1][0][0][1]'),40);
+  assert.equal(fresh.run('state.finishedPracticeRefs["'+complete+'"]'),true);
+  assert.equal(fresh.saved.has('suxue-account-resume-v1'),false);
+
+  // Opening a copy shows a preview and never restores data without confirmation.
+  const empty=browser();
+  empty.context.document.getElementById=id=>id==='suxue-snapshot'?{textContent:encoded}:null;
+  empty.run('location.hash="#transfer";render()');
+  await empty.run('workspaceCopy.run("inside")');
+  assert.match(empty.run('app.innerHTML'),/data-transfer="apply"/);
+  assert.match(empty.run('app.innerHTML'),/&lt;\/script&gt;&lt;strong&gt;原文&lt;\/strong&gt;/);
+  assert.doesNotMatch(empty.run('app.innerHTML'),/<strong>原文<\/strong>|<b>符号<\/b>/);
+  assert.equal(empty.saved.size,0);
+  const chooseFile=text=>empty.handlers.get('change')({target:{id:'moveInput',files:[{text:async()=>text}]}});
+  await chooseFile(JSON.stringify(damaged));
+  assert.doesNotMatch(empty.run('app.innerHTML'),/data-transfer="apply"/);
+  await empty.run('workspaceCopy.run("apply")');
+  assert.equal(empty.saved.size,0,'坏文件须清除上次预览，防止误恢复');
+  // An empty local snapshot can recover the active lab and handwriting entirely from the old account.
+  const cloudOnly=await copy.seal({...pack,local:labBackup(empty)});
+  await chooseFile(cloudOnly);
+  assert.equal(empty.saved.size,0);
+  await empty.run('workspaceCopy.run("apply")');
+  assert.match(empty.run('app.innerHTML'),/接着做第 2 题/);
+  assert.equal(empty.run('state.session.runRef'),item.runRef);
+  assert.equal(empty.run('readPinyinWritingSnapshot().recentLesson'),'spring');
+  const reopenedTransfer=browser(undefined,empty.saved);
+  assert.equal(reopenedTransfer.run('state.workspaceHomework.length'),1);
+  assert.equal(reopenedTransfer.run('workspaceCopy.panel().includes("上次恢复的聊天作业")'),true);
+  assert.ok(!reopenedTransfer.run('JSON.stringify(backupPayload(true)).includes("review:synthetic:0")'));
+  console.log('随身版 HTML 和 JSON、校验与预览不写入、特殊字符、重复恢复、云端笔迹、普通练习和互动续练通过。');
+}

@@ -5,6 +5,7 @@ import {basename, extname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import vm from 'node:vm';
 import {checkVisualMaterials} from './check-visual-materials.mjs';
+import {offlineEditionHtml, offlineEditionResponse} from '../worker/offline-edition.mjs';
 
 const siteRoot = fileURLToPath(new URL('..', import.meta.url));
 const output = process.argv[2] && resolve(process.argv[2]);
@@ -78,6 +79,8 @@ for (const file of (await readdir(webRoot,{withFileTypes:true})).filter(entry=>e
 checkVisualMaterials(study.questions,assets);
 const workerParts = await Promise.all([
   readFile(join(webRoot,'answer-rules.js'),'utf8'),
+  // Include just these standalone builders. The HTML is assembled on demand from STATIC_ASSETS.
+  offlineEditionHtml.toString(), offlineEditionResponse.toString(),
   ...['catalog.js','study-store.js','account-resume.js','index.js'].map(file=>readFile(join(siteRoot,'worker',file),'utf8'))
 ]);
 const manifest = join(siteRoot,'.openai','hosting.json');

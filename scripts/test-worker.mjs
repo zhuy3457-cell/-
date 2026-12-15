@@ -1564,3 +1564,115 @@ test('interactive angle lessons keep figures available and answers hidden until 
     .map((answer,i)=>({question_id:'angle-lab-'+(i+1),answer}))});
   assert.equal(result.correct,6);
 });
+
+const homeworkEndpoint='/api/study-homework';
+async function homeworkClient(owner) {
+  const {account}=await (await request('/api/account-resume',{owner})).json();
+  const headers={'X-Suxue-Account':account};
+  return {
+    account,
+    get:(query='')=>request(homeworkEndpoint+query,{owner,headers}),
+    post:(attempts,extra={})=>request(homeworkEndpoint,{owner,method:'POST',
+      headers:{...headers,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({attempts,...extra})})
+  };
+}
+test('homework migration requires the live destination tag and same-origin writes',async()=>{
+  const owner='migration-owner', other='migration-neighbor';
+  const {account,get}=await homeworkClient(owner);
+  assert.equal((await request(homeworkEndpoint)).status,401);
+  assert.equal((await request(homeworkEndpoint,{owner})).status,403);
+  const headers={'X-Suxue-Account':account,'Content-Type':'application/json'};
+  for (const endpoint of [homeworkEndpoint,attemptEndpoint,'/api/study-favorites']) {
+    assert.equal((await request(endpoint,{owner:other,headers})).status,403);
+    assert.equal((await request(endpoint,{owner:other,method:'POST',headers:{...headers,Origin:origin},body:'{}'})).status,403);
+  }
+  for (const query of ['?owner=else','?after=-1','?after=3.2','?after=0&after=1','?after=9007199254740992']) {
+    assert.equal((await get(query)).status,400);
+  }
+  assert.equal((await request(homeworkEndpoint,{owner,method:'DELETE',headers})).status,405);
+  for (const method of ['GET','POST']) {
+    assert.equal((await request(homeworkEndpoint,{owner,method,headers:{...headers,Origin:'https://unrelated.example'}})).status,403);
+  }
+  assert.equal((await request(homeworkEndpoint,{owner,method:'POST',headers,body:'{}'})).status,403);
+  assert.equal((await request(homeworkEndpoint,{owner,method:'POST',headers:{...headers,Origin:origin},
+    body:JSON.stringify({padding:'x'.repeat(1400001)})})).status,400);
+});
+
+test('external attempts transfer between two accounts with keys, reviews, pagination, retries and no bank rows',async()=>{
+  const old='transfer-source', target='transfer-destination';
+  const source=await homeworkClient(old), destination=await homeworkClient(target);
+  await good('grade_homework',{batch_id:'history',submissions:[
+    {prompt:'求 6 和 8 的公因数中最小和最大值',answer:['1','3'],reference_answer:['1','2'],explanation:'6 和 8 同时被 1 和 2 整除。'},
+    {prompt:'2+2',answer:'3',reference_answer:4},
+    {question_id:'angle-lab-1',answer:'60'}
+  ]},old);
+  await good('record_homework_review',{batch_id:'pages',items:Array.from({length:20},(_,i)=>({
+    prompt:'已讲评材料题 '+i,correct:i%2===0
+  }))},old);
+  const response=await source.get();
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  const page=await response.json();
+  assert.equal(page.attempts.length,20);
+  assert.ok(Number.isSafeInteger(page.next) && page.next>0);
+  assert.ok(!JSON.stringify(page).includes(old) && !JSON.stringify(page).includes(source.account));
+  const last=await (await source.get('?after='+page.next)).json();
+  assert.equal(last.next,null);
+  assert.equal(last.attempts.length,2);
+  const attempts=[...page.attempts,...last.attempts];
+  assert.equal(new Set(attempts.map(row=>row.ref)).size,22);
+  assert.ok(attempts.every(row=>/^homework-[a-f0-9]{40}$/.test(row.id)));
+  assert.deepEqual(attempts[0].reference,['1','2']);
+  assert.equal(attempts[0].explanation,'6 和 8 同时被 1 和 2 整除。');
+  assert.equal(attempts[1].reference,'4');
+  assert.equal(attempts[2].reference,null);
+  assert.equal(attempts[2].explanation,null);
+  assert.deepEqual(await (await destination.get()).json(),{attempts:[],next:null});
+  assert.deepEqual(await (await destination.post(page.attempts)).json(),{added:20,duplicates:0});
+  assert.deepEqual(await (await destination.post(last.attempts)).json(),{added:2,duplicates:0});
+  assert.deepEqual(await (await destination.post(page.attempts)).json(),{added:0,duplicates:20});
+  const duplicate=await (await destination.get()).json();
+  assert.deepEqual(duplicate.attempts,page.attempts);
+  assert.deepEqual(await (await destination.get('?after='+duplicate.next)).json(),last);
+  const grade=await good('grade_homework',{batch_id:'after-switch',
+    submissions:[{question_id:attempts[0].id,answer:[1,2]}]},target);
+  assert.equal(grade.correct,1);
+  assert.deepEqual(await (await source.get()).json(),page);
+  assert.deepEqual(await (await source.get('?after='+page.next)).json(),last);
+  assert.deepEqual((await (await request(attemptEndpoint,{owner:target})).json()).attempts,[]);
+  assert.equal((await good('get_progress',{},target)).attempts,23);
+  assert.equal((await good('get_progress',{},old)).attempts,23);
+});
+
+test('old homework IDs and no-key reviews survive restore; malformed, mixed and colliding records do not overwrite',async()=>{
+  const old=await homeworkClient('legacy-owner'), target='legacy-transfer';
+  const destination=await homeworkClient(target);
+  const {attempts}=await (await old.get()).json(), original=attempts[0];
+  assert.equal(original.id,legacyQuestionId);
+  assert.equal(original.ref,'old-review');
+  assert.equal(original.reference,null);
+  assert.equal(original.time,0);
+  for (const invalid of [
+    {owner:'new'}, {owner_id:'new'}, {id:'angle-lab-1'}, {id:'homework-1234'},
+    {ref:''}, {ref:'x'.repeat(151)}, {ok:1}, {time:-1}, {date:'2026-02-29'},
+    {subject:'nobody'}, {term:'all'}, {prompt:' '}, {prompt:'长'.repeat(1501)},
+    {explanation:'长'.repeat(1201)}, {reference:{answer:'x'}}, {reference:['ok',{}]},
+    {reference:[]}, {reference:'x'.repeat(501)}, {reference:Array(21).fill('1')}
+  ]) {
+    assert.equal((await destination.post([original,{...original,ref:'new',...invalid}])).status,400);
+  }
+  assert.equal((await destination.post([original],{owner_id:'x'})).status,400);
+  assert.equal((await destination.post(Array.from({length:21},(_,i)=>({...original,ref:'item-'+i})))).status,400);
+  assert.equal((await destination.post([original,original])).status,400);
+  assert.deepEqual((await (await destination.get()).json()).attempts,[]);
+  assert.equal((await destination.post([original])).status,200);
+  assert.equal((await destination.post([{...original,ref:'other'},{...original,ok:true}])).status,409);
+  assert.deepEqual((await (await destination.get()).json()).attempts,[original]);
+  const replay=await good('record_homework_review',{batch_id:'post-restore',
+    items:[{question_id:legacyQuestionId,correct:true}]},target);
+  assert.equal(replay.new_records,1);
+  assert.equal((await good('get_mistakes',{},target)).total,0);
+  const retired={...original,id:'homework-'+'e'.repeat(40),ref:'old-music-task',subject:'music',term:'下',prompt:'旧作业节拍题'};
+  assert.equal((await destination.post([retired])).status,200);
+  assert.deepEqual((await (await destination.get()).json()).attempts.at(-1),retired);
+  assert.ok((await call('query_courses',{subject:'music'},target)).isError);
+});
