@@ -35,7 +35,7 @@ const studyJson = vm.runInContext(`JSON.stringify({
     href:studyHref(key), lesson:lessonByTopic.get(key),
     review:reviewCollections.get(reviewRouteByTopic.get(key))?.byTopic.get(key)?.notes
   })),
-  questions:allQuestions.map(q=>figureByQuestion.has(q.id)?{...q,interactive:figureByQuestion.get(q.id).title}:q),
+  questions:allQuestions.map(q=>figureByQuestion.has(q.id)?{...q,interactive:figureByQuestion.get(q.id).title,figureHints:figurePrompts(q)}:q),
   courses:[...courseByKey.values()],
   packs:[...practicePacks].map(([key,data])=>({key,title:data.title,term:data.term,description:data.description,ids:data.ids,href:'#packs/'+key}))
 })`,context);

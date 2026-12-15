@@ -13,7 +13,12 @@ for (const [subject,groups] of Object.entries(figureGroups)) {
 }
 function questionFigure(q,answered=false){
   if (!figureByQuestion.has(q.id)) return '';
-  return '<study-figure data-id="'+esc(q.id)+'"'+(answered?' data-answered':'')+'></study-figure>';
+  const figure='<study-figure data-id="'+esc(q.id)+'"'+(answered?' data-answered':'')+'></study-figure>';
+  const prompts=!answered && figurePrompts(q);
+  if (!prompts) return figure;
+  return figure+'<details class="lab-coach"><summary>'+icon('search')+'观察提示</summary>'+
+    '<p>'+esc(prompts[0])+'</p><details><summary>'+icon('pencil')+'思路提示</summary>'+
+    '<p>'+esc(prompts[1])+'</p></details></details>';
 }
 let figureSerial = 0;
 const figureValue = (c,n)=>c.format?.(n) ?? c.labels?.[n] ?? String(n)+(c.unit??'');
@@ -217,6 +222,7 @@ function validLabSession(session){
   return ids.length>0 && ids.length===session.ids.length && ids.every((q,i)=>session.ids[i]===q);
 }
 function questionReturn(id,backTarget){
+  if (backTarget==='#recall') return '#recall';
   const topic=topicByKey.get(questionById.get(id).topic);
   const fallback=studyHref(topic.key) || '#subject/'+topic.subject.id;
   return figureByQuestion.has(id)?labReturn(backTarget,fallback):fallback;

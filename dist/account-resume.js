@@ -121,6 +121,8 @@ const accountResume = (() => {
   }
   function refresh(changed=false) {
     const current=document.getElementById('accountResumePanel');
+    const drawer=document.getElementById('studyTools');
+    if (drawer && (conflicts.length || login)) drawer.open=true;
     if (current && current.outerHTML!==panel()) current.outerHTML=panel();
     else if (changed) render();
   }

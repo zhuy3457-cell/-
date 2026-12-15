@@ -421,7 +421,8 @@ function specialtyEntries() {
 }
 function subjectGrid() {
   const done = correctQuestionIds();
-  return figureEntry()+'<section id="subjectList" aria-labelledby="subjectTitle"><div class="section-head"><div><h2 id="subjectTitle">选择学科</h2><p>'+termName()+' · 按知识点专项练习</p></div>'+termTabs()+'</div><div class="subject-grid">'+activeSubjects.map(subject=>subjectCard(subject,done)).join('')+videoCard()+'</div><p class="scope">题目按江苏七年级常见知识点编排，册次安排以各校教材为准。<a href="#difficulty">出题难度与参考资料</a></p></section>';
+  return '<nav class="discovery" aria-label="探索练习">'+journal.pocketLink()+figureEntry()+journal.todayLink()+'</nav>'+
+    '<section id="subjectList" aria-labelledby="subjectTitle"><div class="section-head"><div><h2 id="subjectTitle">选择学科</h2><p>'+termName()+' · 按知识点专项练习</p></div>'+termTabs()+'</div><div class="subject-grid">'+activeSubjects.map(subject=>subjectCard(subject,done)).join('')+videoCard()+'</div><p class="scope">题目按江苏七年级常见知识点编排，册次安排以各校教材为准。<a href="#difficulty">出题难度与参考资料</a></p></section>';
 }
 function publicStudyShortcuts() {
   const links = ['chinese','math','english','history','civics','geography','biology'].map(subject=>{
@@ -437,7 +438,7 @@ function dailyStars(attempts) {
   const stars=Array.from({length:5},(_,i)=>
     '<svg viewBox="0 0 24 24" class="'+(i<unique?'lit':'')+'" aria-hidden="true"><path d="M12 2 15.2 8.5 22.6 9.6 17.3 14.8 18.5 22 12 18.6 5.5 22 6.7 14.8 1.4 9.6 8.8 8.5Z"/></svg>'
   ).join('');
-  return '<a class="day-goal" href="#stats" aria-label="今天已练 '+unique+' 道不同的题，目标 5 道，查看学习记录">'+
+  return '<a class="day-goal" href="'+historyLink('',1,{day:dateKey()})+'" aria-label="今天已练 '+unique+' 道不同的题，目标 5 道，查看学习记录">'+
     '<span>'+stars+'</span><b>'+(unique>=5?'今日目标达成':'今日目标 '+unique+' / 5 题')+'</b></a>';
 }
 function home() {
@@ -460,8 +461,8 @@ function home() {
     startButton('daily',todaySession?'继续每日练习':'每日练习','primary','bolt')+
     '<a class="btn secondary" href="#course">'+icon('book')+'按课练习</a>'+mixedLink()+
     '</div></div></section>'+
-    '<div class="metrics" aria-label="今日学习概况">'+'<a href="#stats">'+metric('今日答题',daily.length+' 次','violet','pencil')+'</a>'+
-    '<a href="#stats">'+metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+'</a>'+
+    '<div class="metrics" aria-label="今日学习概况">'+'<a href="'+historyLink('',1,{day:todayKey})+'">'+metric('今日答题',daily.length+' 次','violet','pencil')+'</a>'+
+    '<a href="'+historyLink('',1,{day:todayKey})+'">'+metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+'</a>'+
     '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
     continuation+subjectGrid()+
     '<section class="exam-home"><a class="exam-home-main" href="#midterms"><span class="subject-icon violet">'+icon('notebook')+
@@ -977,6 +978,7 @@ function mistakePage(subject, correctedView = false) {
     '<a class="btn secondary" '+(id===subjectId?'aria-current="true" ':'')+'href="'+mistakesHref(id,correctedView)+'">'+esc(name)+' '+count+'</a>'
   ).join('')+'</nav>';
   const heading = '<div class="mistake-page">'+pageHead('错题本','答错的题进入待复练，答对后归入已订正。',homeLink)+resume+
+    (!subject && !correctedView && pendingIds.length ? '<a class="mistake-pocket" href="#recall/wrong">'+icon('layers')+'用口袋复习卡回想错题</a>':'')+
     '<div class="mistake-filters">'+statuses+tabs+'</div>';
   const ids = correctedView ? correctedInScope : orderMistakes(pendingInScope);
   if (!ids.length) {
@@ -1013,7 +1015,8 @@ function favoriteButton(id) {
 }
 function favoritePage() {
   const ids = favoriteIds().reverse();
-  return pageHead('题目收藏','把想再练的题收藏起来，答对后也可以继续保留。',homeLink)+studySyncPanel()+(ids.length
+  return pageHead('题目收藏','把想再练的题收藏起来，答对后也可以继续保留。',homeLink)+
+    (ids.length?'<a class="mistake-pocket" href="#recall/saved">'+icon('layers')+'翻卡复习收藏题</a>':'')+studySyncPanel()+(ids.length
     ? '<div class="section-head"><h2>已收藏 · '+ids.length+' 题</h2>'+startButton('favorites','练习全部收藏')+'</div><div class="topic-list">'+ids.map(id=>{
       const question = questionById.get(id);
       const topic = topicByKey.get(question.topic);
@@ -1262,44 +1265,49 @@ function priorityReview() {
   }).join('')+'</div></section>';
 }
 const historyPageSize = 20;
-function historyLink(subject, page = 1) {
-  return '#stats'+(subject || page>1 ? '/'+(subject || 'all')+'/'+page : '');
+function historyLink(subject, page=1, filter={}) {
+  const query=journal.query(filter);
+  return '#stats'+(subject || page>1 || query ? '/'+(subject || 'all')+'/'+page : '')+query;
+}
+function recordReturn(target) {
+  const match=/^#stats(?:\/([a-z]+)\/(\d+))?(?:\?([^#]*))?$/.exec(target);
+  if (!match) return '#stats';
+  const page=Number(match[2]);
+  return historyLink(historyScope(match[1]),Number.isSafeInteger(page) && page>0?page:1,journal.filters(match[3]));
 }
 function historyScope(subject) {
   return activeSubjectById.has(subject) ? subject : '';
 }
-function historyList(subject, page) {
-  const records = attemptReferences(state.attempts).filter(item=>{
-    const question = questionById.get(item.id);
-    return isActiveQuestion(item.id) && (!subject || question.subject===subject);
-  }).sort((a,b)=>a.date.localeCompare(b.date) || (a.time??0)-(b.time??0)).reverse();
+function historyList(subject, page, filter=journal.filters(), items=journal.rows()) {
+  const records=journal.inScope(items,filter,subject);
   const lastPage = Math.max(1,Math.ceil(records.length/historyPageSize));
   const current = Math.min(lastPage,Math.max(1,Number.isSafeInteger(page) ? page : 1));
   const tabs = [['','全部'],...activeSubjects.map(item=>[item.id,item.name])].map(([id,label])=>
-    '<a class="btn secondary" '+(id===subject?'aria-current="true" ':'')+'href="'+historyLink(id)+'">'+esc(label)+'</a>'
+    '<a class="btn secondary" '+(id===subject?'aria-current="true" ':'')+'href="'+esc(historyLink(id,1,filter))+'">'+esc(label)+'</a>'
   ).join('');
   const rows = records.slice((current-1)*historyPageSize,current*historyPageSize).map(record=>{
     const question = questionById.get(record.id);
     const topic = topicByKey.get(question.topic);
-    const href = '#record/'+encodeURIComponent(record.ref)+'/'+(subject || 'all')+'/'+current;
+    const href = '#record/'+encodeURIComponent(record.ref)+'/'+(subject || 'all')+'/'+current+journal.query(filter);
     return '<li><a class="row history-row" href="'+esc(href)+'"><div><h3>'+esc(question.prompt)+'</h3>'+
       '<p>'+esc(record.date)+' · '+esc(topic.subject.name)+' · '+esc(topic.term)+'册</p></div>'+
-      '<span class="result-status '+(record.ok?'is-correct':'is-wrong')+'">'+(record.ok?'答对':'答错')+'</span></a></li>';
+      '<span class="result-status '+(record.ok?'is-correct':'is-wrong')+'">'+(record.fixed?'已订正':record.ok?'答对':'答错')+'</span></a></li>';
   }).join('');
   const paging = lastPage>1 ? '<nav class="history-paging" aria-label="答题明细分页">'+
-    (current>1?'<a class="btn secondary" href="'+historyLink(subject,current-1)+'">上一页</a>':'')+
+    (current>1?'<a class="btn secondary" href="'+esc(historyLink(subject,current-1,filter))+'">上一页</a>':'')+
     '<span>'+current+' / '+lastPage+' 页</span>'+
-    (current<lastPage?'<a class="btn secondary" href="'+historyLink(subject,current+1)+'">下一页</a>':'')+'</nav>' : '';
-  return '<section class="history-list"><div class="section-head"><h2>答题明细</h2><span>'+records.length+' 条</span></div>'+
+    (current<lastPage?'<a class="btn secondary" href="'+esc(historyLink(subject,current+1,filter))+'">下一页</a>':'')+'</nav>' : '';
+  return '<section class="history-list" id="journalList" tabindex="-1"><div class="section-head"><h2>答题明细</h2><span>'+records.length+' 条</span></div>'+
+    journal.recordFilters(subject,filter)+
     '<nav class="record-filter" aria-label="按学科筛选答题明细">'+tabs+'</nav>'+
-    (rows?'<ul class="topic-list">'+rows+'</ul>'+paging:empty('暂无作答记录','完成一道题后，可以在这里打开题目和解析。','pencil'))+'</section>';
+    (rows?'<ul class="topic-list">'+rows+'</ul>'+paging:empty('暂无作答记录',journal.query(filter)||subject?'可以换一天、换个学科或清除筛选。':'完成一道题后，可以在这里打开题目和解析。','pencil'))+'</section>';
 }
-function recordPage(encodedRef, subject, page) {
+function recordPage(encodedRef, subject, page, query) {
   let ref;
   try { ref = decodeURIComponent(encodedRef ?? ''); } catch {}
   const item = attemptReferences(state.attempts).find(record=>record.ref===ref);
   const question = questionById.get(item?.id);
-  const returnTo = historyLink(historyScope(subject),Number.isSafeInteger(page) && page>0 ? page : 1);
+  const returnTo = esc(historyLink(historyScope(subject),Number.isSafeInteger(page) && page>0 ? page : 1,journal.filters(query)));
   const back = '<a class="crumb" href="'+returnTo+'">返回答题明细</a>';
   if (!question) return back+empty('找不到这条答题记录','如果是在其他设备上作答，请先同步学习记录。','book');
   if (!enabledStudyTerms.includes(topicByKey.get(question.topic).term)) return back+empty('这条记录所属册次暂未开放','作答记录仍可随学习备份导出。','book');
@@ -1315,21 +1323,30 @@ function recordPage(encodedRef, subject, page) {
     '<div class="actions">'+actions+lessonLink(question.topic)+'</div></article></section>';
 }
 
-function statsPage(subject, page) {
-  const attempts = state.attempts.filter(item=>isActiveQuestion(item.id));
-  const right = attempts.filter(a => a.ok);
-  const days = new Set(attempts.map(a => a.date));
-  return pageHead('学习记录','点开答题明细可以回看题目、正确答案和解析。',homeLink)+
-    '<div class="mobile-week">'+recentStudyWeek(new Date())+'</div>'+
-    '<div class="metrics">'+metric('累计作答',attempts.length+' 题','violet','pencil')+metric('整体正确率',percent(right.length,attempts.length),'green','target')+metric('练习天数',days.size+' 天','orange','chart')+'</div>'+
-    accountResume.panel()+studySyncPanel()+studyBackup()+historyList(subject,page)+priorityReview()+'<div class="section-head"><h2>分科进度</h2></div><div class="topic-list">'+activeSubjects.map(subject => {
-      const tried = attempts.filter(a=>questionById.get(a.id)?.subject===subject.id);
-      const success = tried.filter(a=>a.ok);
-      const distinct = new Set(success.map(a=>a.id)).size;
-      const total = topicsIn(subject).reduce((n,t)=>n+t.questions.length,0);
-      return '<div class="row"><div class="subject-head"><span class="subject-icon '+subject.tone+'">'+icon(subject.icon)+'</span><div><h3>'+subject.name+'</h3><p>已答对 '+distinct+' / '+total+' 道不同的题</p></div></div><div class="saved-actions">'+percent(success.length,tried.length)+
-        (tried.length?'<a class="btn secondary" href="'+historyLink(subject.id)+'">查看记录</a>':'')+'</div></div>';
-    }).join('')+'</div>';
+function statsPage(subject, page, query) {
+  const attempts=journal.rows(), summary=journal.summary(attempts);
+  const filter=journal.filters(query);
+  const panel=accountResume.panel();
+  const toolsOpen=document.getElementById('studyTools')?.open || panel.includes('data-resume-choice') || syncNeedsSignIn;
+  const bySubject=activeSubjects.map(item=>{
+    const tried=attempts.filter(a=>questionById.get(a.id).subject===item.id);
+    const success=tried.filter(a=>a.ok);
+    const distinct=new Set(success.map(a=>a.id)).size;
+    const total=topicsIn(item).reduce((n,t)=>n+t.questions.length,0);
+    return '<div class="row"><div class="subject-head"><span class="subject-icon '+item.tone+'">'+icon(item.icon)+'</span><div><h3>'+item.name+'</h3><p>曾答对 '+distinct+' / '+total+' 道不同的题</p></div></div>'+
+      '<div class="saved-actions">'+percent(success.length,tried.length)+
+      (tried.length?'<a class="btn secondary" href="'+historyLink(item.id)+'">查看记录</a>':'')+'</div></div>';
+  }).join('');
+  return '<div class="journal-page"><div class="journal-head"><div>'+homeLink+'<h1>学习记录</h1></div>'+
+    '<a class="btn secondary" href="'+(attempts.length?'#recall/recent':'#recall/starter')+'">'+icon('layers')+(attempts.length?'回想最近做过的题':'口袋复习卡')+'</a></div>'+
+    journal.garden(attempts,filter,subject)+
+    '<div class="metrics" aria-label="全科累计记录">'+metric('累计作答',attempts.length+' 次','violet','pencil')+
+    metric('整体正确率',percent(summary.correct,attempts.length),'green','target')+metric('练习天数',summary.days+' 天','orange','chart')+'</div>'+
+    '<div class="journal-drawers"><details id="subjectReport" '+(document.getElementById('subjectReport')?.open?'open':'')+'>'+
+    '<summary>'+icon('chart')+'分科进度与复练</summary>'+priorityReview()+'<div class="section-head"><h2>分科进度</h2></div><div class="topic-list">'+bySubject+'</div></details>'+
+    '<details id="studyTools" '+(toolsOpen?'open':'')+'><summary>'+icon('download')+(panel?'同步与备份':'导入与备份')+'</summary>'+
+    panel+studySyncPanel()+studyBackup()+'</details></div>'+
+    historyList(subject,page,filter,attempts)+'</div>';
 }
 function dailyQuestions(term = state.term, date = dateKey()) {
   const seed = Number(date.replaceAll('-',''));
@@ -1395,6 +1412,7 @@ function start(key, backTarget, matchedIds) {
   const sameDaily = !dailyDate || (currentDailyTerm===state.term && (current.dailyDate ?? dailyDate)===dailyDate);
   if ((lab || current?.key===key) && sameDaily && (!matchedIds || JSON.stringify(current?.ids)===JSON.stringify(matchedIds)) && canResumePractice(current)) {
     if (kind==='one') current.back = singleMistakeBack;
+    if (kind==='record-one') current.back = recordReturn(backTarget);
     if (kind==='figures') current.back=labReturn(backTarget,current.back);
     if (kind==='search-question') current.back=questionReturn(id,backTarget);
     if (kind==='paper-item') {
@@ -1510,7 +1528,7 @@ function start(key, backTarget, matchedIds) {
     ids = kind === 'favorite-one' ? [id] : favoriteIds();
     label = '收藏题复练'; back = '#favorites';
   } else if (kind === 'record-one') {
-    ids = [id]; label = '答题记录复练'; back = /^#stats(?:\/[a-z]+\/\d+)?$/.test(backTarget) ? backTarget : '#stats';
+    ids = [id]; label = '答题记录复练'; back = recordReturn(backTarget);
   } else if (kind === 'topic-mistakes') {
     const topic = topicByKey.get(id);
     if (!activeSubjectById.has(topic?.subject.id)) return;
@@ -1856,11 +1874,32 @@ function worksheetPrompt(question) {
   let blank = 0;
   return question.steps?.length>1 ? stem.replace(/_{3,}/g,()=>['①','②'][blank++] ?? '____') : stem;
 }
+// Display choices last only for this tab. Switching them must not rebuild the active answer form.
+let quietQuiz=false, largeQuiz=false;
+function quizTools(q,back){
+  return '<div class="quiz-toolbar">'+back+'<div role="group" aria-label="答题工具">'+scratchButton(q)+
+    '<button type="button" data-quiz-tool="size" aria-pressed="'+largeQuiz+'"><b aria-hidden="true">Aa</b> 大字</button>'+
+    '<button type="button" data-quiz-tool="focus" aria-pressed="'+quietQuiz+'">'+icon('target')+'<span>'+(quietQuiz?'退出专注':'专注')+'</span></button></div></div>';
+}
+function setQuizTool(button){
+  const quiz=button.closest('.quiz-work');
+  if (!quiz) return;
+  if (button.dataset.quizTool==='size') {
+    largeQuiz=!largeQuiz;
+    quiz.classList.toggle('large-type',largeQuiz);
+    button.setAttribute('aria-pressed',String(largeQuiz));
+  } else {
+    quietQuiz=!quietQuiz;
+    quiz.classList.toggle('quiet-quiz',quietQuiz);
+    button.setAttribute('aria-pressed',String(quietQuiz));
+    button.querySelector('span').textContent=quietQuiz?'退出专注':'专注';
+  }
+}
 function quizPage() {
   const s = state.session;
   if (!isActiveSession(s)) return empty('选择一组练习','可以按学科与知识点开始练习。','pencil');
   const reviewBack = reviewCollections.get(s.back.slice(1).split('/')[0]);
-  const backLabel = reviewBack?.returnLabel ?? (s.back.startsWith('#midterms') ? '各市期中卷' : s.back.startsWith('#mixed') ? '组卷设置' : s.back.startsWith('#learn/') ? '讲解'
+  const backLabel = reviewBack?.returnLabel ?? (s.back==='#recall' ? '口袋复习卡' : s.back.startsWith('#midterms') ? '各市期中卷' : s.back.startsWith('#mixed') ? '组卷设置' : s.back.startsWith('#learn/') ? '讲解'
     : s.back.startsWith('#course/') ? '本课练习' : s.back.startsWith('#advanced') ? '综合提升' : s.back.startsWith('#packs') ? '专项题组' : ({'#figures':'互动图实验室','#mistakes':'错题本','#home':'首页','#stats':'学习记录','#favorites':'题目收藏'}[s.back.split('/')[0]] ?? '学科'));
   const back = '<a class="crumb" href="'+esc(s.back)+'">返回'+backLabel+'</a>';
   const paper = worksheetItems(s);
@@ -1888,7 +1927,7 @@ function quizPage() {
       return '<li data-correct="'+answer.ok+'"><details '+(answer.ok?'':'open')+'><summary><span class="result-status '+(answer.ok?'is-correct':'is-wrong')+'">'+(answer.ok?'答对':'答错')+'</span>'+esc(title)+'</summary>'+readingMaterial(question,hasQuestionVisual(question))+comparison+answerExplanation(question,answer)+'<div class="result-actions">'+favoriteButton(question.id)+lessonLink(question.topic)+'</div></details></li>';
     }).join('');
     return '<section class="quiz">'+pageHead('练习完成',esc(s.label),back)+'<div class="metrics">'+metric('已作答',s.ids.length+' 题','violet','pencil')+metric(fromMistakes?'本轮订正':'答对',right+' 题','green','check')+metric(fromMistakes?'本轮待复练':'正确率',fromMistakes?wrong+' 题':percent(right,s.ids.length),'orange','target')+'</div><div class="actions">'+(paperResult && wrong ? nextAction+retry : retry+nextAction)+'</div>'+
-      '<section class="result-review" id="answerReview" data-result-view="'+view+'"><div class="section-head result-review-head"><h2 class="group-title">本组答题回顾</h2>'+filter+'</div><ul id="answerReviewList">'+overview+'</ul></section></section>';
+      journal.finish(s)+'<section class="result-review" id="answerReview" data-result-view="'+view+'"><div class="section-head result-review-head"><h2 class="group-title">本组答题回顾</h2>'+filter+'</div><ul id="answerReviewList">'+overview+'</ul></section></section>';
   }
   const q = questionById.get(s.ids[s.index]);
   const item = paper.get(q.id);
@@ -1917,7 +1956,7 @@ function quizPage() {
   const submitButton = submitted
     ? '<button type="button" class="btn primary" id="nextQuestion">'+(s.index+1===s.ids.length?'查看结果':'下一题')+'</button>'
     : '<button type="submit" class="btn primary" id="submitAnswer" '+(q.steps || q.blanks || value?'':'disabled')+'>提交答案</button>';
-  return '<section class="quiz">'+back+'<div class="quiz-meta"><span>'+esc(s.label)+'</span><span>第 '+(s.index+1)+' / '+s.ids.length+' 题</span></div><div class="track" role="progressbar" aria-label="练习进度" aria-valuenow="'+(s.index+(submitted?1:0))+'" aria-valuemax="'+s.ids.length+'"><div style="width:'+100*(s.index+(submitted?1:0))/s.ids.length+'%"></div></div><form class="question" id="questionForm"><div class="quiz-chips"><span class="chip">'+topic.subject.name+' · '+topic.term+'册 · '+(q.steps?'分步填空':q.blanks?'默写填空':q.options?'单选题':'填空题')+'</span><span class="chip level-'+level+'">'+difficultyName(level)+'</span>'+(stage?'<span class="chip">'+esc(stage)+'</span>':'')+'</div>'+readingMaterial(q,expanded,block)+'<h1>'+esc(prompt)+'</h1>'+(submitted?'':questionFigure(q))+locateBlank+options+feedback+'<div class="actions quiz-actions" role="group" aria-label="答题操作">'+favoriteButton(q.id)+submitButton+'</div></form></section>';
+  return '<section class="quiz quiz-work'+(quietQuiz?' quiet-quiz':'')+(largeQuiz?' large-type':'')+'">'+quizTools(q,back)+'<div class="quiz-meta"><span>'+esc(s.label)+'</span><span>第 '+(s.index+1)+' / '+s.ids.length+' 题</span></div><div class="track" role="progressbar" aria-label="练习进度" aria-valuenow="'+(s.index+(submitted?1:0))+'" aria-valuemax="'+s.ids.length+'"><div style="width:'+100*(s.index+(submitted?1:0))/s.ids.length+'%"></div></div><form class="question" id="questionForm"><div class="quiz-chips"><span class="chip">'+topic.subject.name+' · '+topic.term+'册 · '+(q.steps?'分步填空':q.blanks?'默写填空':q.options?'单选题':'填空题')+'</span><span class="chip level-'+level+'">'+difficultyName(level)+'</span>'+(stage?'<span class="chip">'+esc(stage)+'</span>':'')+'</div>'+readingMaterial(q,expanded,block)+'<h1>'+esc(prompt)+'</h1>'+(submitted?'':questionFigure(q))+locateBlank+options+feedback+'<div class="actions quiz-actions" role="group" aria-label="答题操作">'+favoriteButton(q.id)+submitButton+'</div></form></section>';
 }
 function render(moveFocus = false) {
   for (const audio of app.querySelectorAll?.('audio[data-listening-player]') ?? []) saveListeningPosition(audio,true);
@@ -1950,7 +1989,7 @@ function render(moveFocus = false) {
   }
   const subject = activeSubjectById.get(subjectId);
   const quizNav = ({'#home':'home','#mistakes':'mistakes','#stats':'stats','#favorites':'favorites'})[state.session?.back?.split('/')[0]] ?? 'bank';
-  const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',mixed:'bank',difficulty:'bank',videos:'bank',figures:'bank',figure:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
+  const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',recall:'bank',mixed:'bank',difficulty:'bank',videos:'bank',figures:'bank',figure:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
   for (const link of document.querySelectorAll('[data-nav]')) {
     if (link.dataset.nav===view) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
@@ -1959,6 +1998,7 @@ function render(moveFocus = false) {
   document.querySelector('#mistakeBadge').textContent = mistakeIds().length || '';
   if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+courseEntry()+specialtyEntries()+subjectGrid();
   else if (page==='videos') app.innerHTML = videoLibraryPage();
+  else if (page==='recall') app.innerHTML = recallPage();
   else if (page==='figures') app.innerHTML = figureLibrary(subjectId,filterQuery);
   else if (page==='figure') app.innerHTML = figurePreview(subjectId,filterQuery);
   else if (page==='mixed') app.innerHTML = mixedPage(subject);
@@ -2000,8 +2040,8 @@ function render(moveFocus = false) {
     }
   }
   else if (page==='favorites') app.innerHTML = favoritePage();
-  else if (page==='stats') app.innerHTML = statsPage(historyScope(subjectId),Number(courseKey));
-  else if (page==='record') app.innerHTML = recordPage(subjectId,courseKey,Number(recordPageNumber));
+  else if (page==='stats') app.innerHTML = statsPage(historyScope(subjectId),Number(courseKey),filterQuery);
+  else if (page==='record') app.innerHTML = recordPage(subjectId,courseKey,Number(recordPageNumber),filterQuery);
   else if (page==='quiz') app.innerHTML = quizPage();
   else app.innerHTML = home();
   if (storageFailed) app.insertAdjacentHTML?.('afterbegin','<p class="feedback" role="status">当前浏览器无法保存学习记录。关闭或刷新页面会丢失本次记录。</p>');
@@ -2013,7 +2053,9 @@ function render(moveFocus = false) {
 app.addEventListener('click',event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.labClear !== undefined) {
+  if (button.dataset.recall!==undefined) handleRecall(button);
+  else if (button.dataset.quizTool!==undefined) setQuizTool(button);
+  else if (button.dataset.labClear !== undefined) {
     figureQuery='';
     if(location.hash==='#figures') render(true);
     else location.hash='figures';
@@ -2443,11 +2485,28 @@ dialog.addEventListener('click',event=>{
   }
 });
 window.addEventListener('keydown',event=>{
+  if (event.defaultPrevented || document.querySelector('dialog[open]')?.open || event.composedPath?.().some(el=>el.localName==='study-pad')) return;
+  if (event.key==='Escape' && quietQuiz) {
+    const button=app.querySelector('[data-quiz-tool="focus"]');
+    if (button) { setQuizTool(button); button.focus({preventScroll:true}); }
+  }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==='k') {
     event.preventDefault(); openSearch();
   }
 });
-window.addEventListener('hashchange',()=>render(true));
+window.addEventListener('hashchange',event=>{
+  const old=event?.oldURL?.split('#')[1]??'';
+  if (!/^#stats(?:\/|$)/.test(location.hash)) return render(true);
+  const before=journal.filters(old.split('?')[1]);
+  const after=journal.filters(location.hash.split('?')[1]);
+  const samePeriod=before.day===after.day && before.week===after.week;
+  const fromRecord=old.startsWith('record/') || (old==='quiz' && state.session?.key.startsWith('record-one/'));
+  if (!fromRecord && !(samePeriod && /^stats(?:\/|$)/.test(old))) return render(true);
+  render();
+  const section=app.querySelector('#journalList');
+  section?.focus({preventScroll:true});
+  section?.scrollIntoView({block:'start'});
+});
 window.addEventListener('pagehide',()=>{
   for (const audio of app.querySelectorAll('audio[data-listening-player]')) saveListeningPosition(audio,true);
 });

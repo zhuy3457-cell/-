@@ -1338,6 +1338,10 @@ for (const id of lab.run('[...figureByQuestion.keys()]')) {
   assert.equal(lab.run(`[false,true].every(answered=>{
     const q=questionById.get(testId),g=figureByQuestion.get(testId);
     if (!isActiveQuestion(q.id) || g.subject!==q.subject) return false;
+    const prompts=figurePrompts(q), view=questionFigure(q,answered);
+    if (!prompts || prompts.length!==2 || !prompts.every(t=>t.trim() && !/[<>]/.test(t))) return false;
+    if (answered ? view.includes('lab-coach') :
+        !view.includes('观察提示') || !view.includes('思路提示') || view.includes('<details open')) return false;
     const model=g.setup(q,answered,'test');
     const initial=model.controls.map(c=>c.value);
     const states=[initial,model.controls.map(c=>c.min),model.controls.map(c=>c.max)];
@@ -1515,3 +1519,143 @@ assert.equal(labPad.run('state.session.selected'),'63');
 openLab(labPad,labItem);
 assert.equal(labPad.run('state.session.selected'),'10° 和 60°');
 console.log('互动图题组、筛选子集、单题与每日进度各自保留，旧版恢复、清空、换轮、返回和双端冲突处理通过。');
+
+// The same recall tests run against the packaged offline page.
+{
+  const device=browser();
+  const run=code=>device.run(code);
+  run('location.hash="#recall";render()');
+  const act=(recall,value='')=>{device.context.btn={dataset:{recall,value}}; return run('handleRecall(btn);app.innerHTML')};
+  let v=run('recallPage()');
+  assert.match(v,/水何澹澹/);
+  assert.doesNotMatch(v,/山岛竦峙/);
+  assert.match(v,/基础精选 <b>56/);
+  let snapshot=run('JSON.stringify(backupPayload())');
+  assert.match(act('reveal'),/山岛竦峙/);
+  assert.match(act('again'),/气温/);
+  assert.match(act('subject','chinese'),/水何澹澹/);
+  assert.match(act('subject'),/气温/);
+  assert.match(act('source','wrong'),/暂时没有待订正/);
+  assert.match(act('source','saved'),/做题时点一下收藏/);
+  assert.match(act('source','recent'),/还没有作答记录/);
+  assert.match(act('source','starter'),/气温/);
+  for(let i=0;i<7;i++){act('reveal');act('got')}
+  assert.match(act('reveal'),/先放一放/);
+  v=act('later');
+  assert.match(v,/一遍想起 7 张 · 回想后记起 0 张 · 稍后再练 1 张/);
+  assert.match(act('next'),/0 \/ 8/);
+  assert.equal(run('JSON.stringify(backupPayload())'),snapshot);
+  run('start("daily");state.session.selected="草稿";state.session.draftTouched=true;save();location.hash="#recall";state.mistakes={"angle-lab-1":{time:12},"rational-1":{time:11}}');
+  v=act('source','wrong');
+  assert.match(v,/study-figure data-id="angle-lab-1"/);
+  assert.doesNotMatch(v,/data-answered|60°/);
+  assert.match(act('reveal'),/data-answered/);
+  act('got');
+  assert.match(act('reveal'),/C　−4/);
+  assert.match(act('got'),/先继续未完练习/);
+  act('practice','rational-1');
+  assert.equal(run('state.session.selected'),'草稿');
+  run('state.favorites=["angle-lab-3","angle-lab-4","angle-lab-3"];state.attempts=[{id:"rational-1",date:"2026-12-16",time:0},{id:"rational-2",date:"2026-12-14",time:1},{id:"rational-1",date:"2026-12-16",time:3}];');
+  assert.match(act('source','recent'),/最近作答 <b>2<\/b>.*最小的数/s);
+  assert.match(act('source','saved'),/已收藏 <b>2<\/b>.*angle-lab-3/s);
+  run('state.favorites=["angle-lab-4"]');
+  assert.match(run('recallPage()'),/angle-lab-4/);
+  run('state.favorites=[]');
+  assert.match(run('recallPage()'),/做题时点一下收藏/);
+  run('state.mistakes={};state.attempts=[];state.session=null;state.practiceArchive={}');
+  // Offline media are binary payloads. Their base64 can contain the letters NaN.
+  const markup=html=>html.replace(/data:(?:image|video|audio)\/[\w.+-]+;base64,[\w+/=]+/g,'asset');
+  let count=0;
+  for (const id of run('allQuestions.filter(q=>isActiveQuestion(q.id)).map(q=>q.id)')){
+    device.context.id=id;
+    run('state.favorites=[id]');
+    v=run('recallPage()');
+    assert.match(v,/翻开答案/);
+    assert.doesNotMatch(markup(v),/data-answered|class="rc-result"|class="worked-solution"|undefined|NaN/,id);
+    if(run('!!questionById.get(id).table')) assert.match(v,/<table/);
+    if(run('!!questionById.get(id).diagram')) assert.match(v,/<img/);
+    if(run('!!questionById.get(id).numberLine')) assert.match(v,/number-line/);
+    if(run('figureByQuestion.has(id)')) assert.match(v,/<study-figure/);
+    v=act('reveal');
+    assert.match(v,/参考答案/);
+    assert.match(v,/解题思路/);
+    assert.doesNotMatch(markup(v),/undefined|NaN/,id);
+    count++;
+  }
+  console.log('recall round, resume, isolation and '+count+' active cards passed');
+  const integrated=browser();
+  const check=program=>integrated.run(program);
+  const click=(recall,value='')=>integrated.handlers.get('click')({target:{closest:selector=>selector==='button'?{dataset:{recall,value}}:null}});
+  check('state.mistakes={"rational-1":{time:10}};state.favorites=["cells-1"];location.hash="#recall/saved";render()');
+  assert.equal(check('location.hash'),'#recall');
+  assert.match(check('app.innerHTML'),/植物细胞/);
+  click('reveal');
+  assert.match(check('app.innerHTML'),/叶绿体/);
+  check('location.hash="#recall/wrong";render()');
+  assert.match(check('app.innerHTML'),/最小的数/);
+  click('reveal');
+  click('got');
+  assert.match(check('app.innerHTML'),/一遍想起 1/);
+  click('source','saved');
+  assert.match(check('app.innerHTML'),/参考答案/);
+  assert.equal(check('state.attempts.length'),0);
+  click('got');
+  click('practice','cells-1');
+  assert.equal(check('state.session.ids[0]'),'cells-1');
+  console.log('Integrated routing, source selection and official practice passed');
+  assert.equal(check("state.session.back"),"#recall");
+}
+
+// Calendar navigation, all of its totals, and display tools are read-only.
+{
+  const log=browser();
+  const j=code=>log.run(code);
+  j(`state.attempts=[
+    {id:'angle-lab-1',ref:'one',ok:false,date:'2024-12-28',time:1},
+    {id:'angle-lab-1',ref:'two',ok:true,date:'2024-12-28',time:2},
+    {id:'angle-lab-1',ref:'three',ok:true,date:'2024-12-28',time:3},
+    {id:'cells-1',ref:'four',ok:false,date:'2024-12-29',time:4},
+    {id:'cells-1',ref:'five',ok:true,date:'2025-01-01',time:5},
+    {id:'cells-1',ref:'six',ok:true,date:'2025-01-01',time:6},
+    {id:'angle-lab-3',ref:'seven',ok:false,date:'2024-10-07',time:7}
+  ].reverse();`);
+  const snapshot=j('JSON.stringify(backupPayload(true))');
+  assert.equal(j('[0,1,2,3,4,5,6].map(journal.stage).join()'),'0,1,1,2,2,3,3');
+  assert.equal(j('journal.summary(journal.rows()).fixed'),2);
+  assert.equal(j('journal.inScope(journal.rows(),{week:"2025-01-03"}).length'),6);
+  assert.equal(j('journal.inScope(journal.rows(),{day:"2025-01-01",result:"fixed"},"biology")[0].ref'),'five');
+  const garden=j('journal.garden(journal.rows(),journal.filters("day=2024-12-28","2025-01-03"),"","2025-01-03")');
+  assert.equal((garden.match(/class="garden-plant"/g)||[]).length,7);
+  assert.match(garden,/练 1 道不同的题，作答 3 次，订正成功 1 次/);
+  assert.match(garden,/week=2024-12-27/);
+  assert.match(garden,/day=2025-01-03/);
+  assert.match(garden,/aria-current="date"/);
+  assert.match(j('journal.garden([],journal.filters(),"","2024-03-01")'),/day=2024-02-29/);
+  assert.equal(j('journal.query(journal.filters("day=2024-02-30&result=oops"))'),'');
+  assert.equal(j('journal.query(journal.filters("week=2099-12-30","2025-01-01"))'),'');
+  assert.equal(j('recordReturn("#stats/biology/1?day=2025-01-01&result=fixed&unknown=1")'),'#stats/biology/1?day=2025-01-01&result=fixed');
+  j('location.hash="#stats/biology/1?day=2025-01-01&result=fixed";render()');
+  assert.match(j('app.innerHTML'),/七日花园.*分科进度与复练.*导入与备份.*答题明细/s);
+  assert.match(j('app.innerHTML'),/href="#record\/five\/biology\/1\?day=2025-01-01&amp;result=fixed"/);
+  assert.doesNotMatch(j('app.innerHTML'),/#record\/six/);
+  j('location.hash="#record/five/biology/1?day=2025-01-01&result=fixed";render()');
+  assert.match(j('app.innerHTML'),/href="#stats\/biology\/1\?day=2025-01-01&amp;result=fixed"/);
+  assert.equal(j('JSON.stringify(backupPayload(true))'),snapshot);
+  j('start("record-one/cells-1","#stats/biology/1?day=2025-01-01&result=fixed")');
+  assert.equal(j('state.session.back'),'#stats/biology/1?day=2025-01-01&result=fixed');
+  assert.match(j('quizPage()'),/study-pad data-id="cells-1"/);
+  const beforeTools=j('JSON.stringify(backupPayload(true))');
+  const toggle=tool=>log.handlers.get('click')({target:{closest:()=>({
+    dataset:{quizTool:tool},setAttribute(){},querySelector:()=>({}),closest:()=>({classList:{toggle(){}}})
+  })}});
+  toggle('size');toggle('focus');
+  assert.match(j('quizPage()'),/quiet-quiz large-type.*退出专注/s);
+  toggle('focus');toggle('size');
+  assert.doesNotMatch(j('quizPage()'),/quiet-quiz|large-type/);
+  assert.equal(j('JSON.stringify(backupPayload(true))'),beforeTools);
+  assert.match(j('home()'),/口袋复习卡.*互动图实验室.*七日花园/s);
+  assert.match(j('questionById.get("history-upper-cloze-supplement-38").steps[2].label'),/由西域传入中原/);
+  j(`state.attempts=Array.from({length:26},(_,i)=>({id:"cells-1",ref:"past-"+i,date:"2024-12-27",time:i,ok:false}))`);
+  assert.match(j('historyList("biology",1,{week:"2025-01-02",result:"wrong"})'),/stats\/biology\/2\?week=2025-01-02&amp;result=wrong/);
+  console.log('七日花园跨年和闰日、重复作答去重、错后订正、筛选分页返回、专注大字和备份隔离通过。');
+}

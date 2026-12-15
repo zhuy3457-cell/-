@@ -1556,6 +1556,8 @@ test('interactive angle lessons keep figures available and answers hidden until 
   assert.equal(questions.length,6);
   for (const q of questions) {
     assert.equal(q.interactive_figure.url,origin+'/#figure/'+q.question_id);
+    assert.equal(q.interactive_figure.hints.length,2);
+    assert.ok(q.interactive_figure.hints.every(h=>typeof h==='string' && h.length>0 && !/60°|55°|10°|15°/.test(h)));
     assert.ok(!('correct' in q) && !('explanation' in q));
   }
   const result=await good('grade_homework',{record:false,submissions:['60','C','B','55','A','D']
