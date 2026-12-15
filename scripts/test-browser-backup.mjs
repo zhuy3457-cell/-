@@ -1370,3 +1370,33 @@ assert.equal(restoredLab.run('state.attempts.length'),1);
 assert.equal(restoredLab.run('state.session.back'),'#figures/math');
 assert.match(restoredLab.run('app.innerHTML'),/data-answered/);
 console.log('四科互动图、答前与答后、同侧与异侧、练习恢复和重复导入验证通过。');
+
+const figureDevice = browser();
+figureDevice.run(`
+  const stamp = dateKey();
+  state.attempts=[
+    {id:'angle-lab-1',date:stamp,ok:false,time:1,ref:'lab-first'},
+    {id:'angle-lab-1',date:stamp,ok:true,time:2,ref:'lab-retry'},
+    {id:'angle-lab-2',date:stamp,ok:false,time:3,ref:'lab-second'}
+  ];
+  state.mistakes={'angle-lab-2':{count:1,time:3}};
+  state.favorites=['angle-lab-1','angle-lab-3'];
+`);
+assert.match(figureDevice.run('home()'),/今日目标 2 \/ 5 题/);
+assert.match(figureDevice.run('figureLibrary("math","mode=fresh")'),/data-start="figures\/angle-one\/2"/);
+assert.match(figureDevice.run('figureLibrary("math","mode=saved")'),/data-start="figures\/angle-one\/0-2"/);
+assert.match(figureDevice.run('figureLibrary("math","mode=wrong")'),/data-start="figures\/angle-one\/1"/);
+assert.match(figureDevice.run('figureResults("","all","显微镜")'),/玻片与视野/);
+assert.doesNotMatch(figureDevice.run('figureResults("","all","显微镜")'),/一条角平分线/);
+assert.match(figureDevice.run('figureResults("biology","all","不存在的内容")'),/查看全部互动题/);
+assert.match(figureDevice.run('figurePreview("angle-lab-2","from=math&mode=wrong")'),/href="#figures\/math\?mode=wrong"/);
+assert.equal(figureDevice.run('labReturn("#figures/math?mode=wrong&name=extra","#figures")'),'#figures');
+figureDevice.run('figureQuery="试题查询";start("figures/angle-one/0-2","#figures/math?mode=saved");save()');
+assert.equal(figureDevice.run('state.session.ids.join()'),'angle-lab-1,angle-lab-3');
+assert.doesNotMatch(figureDevice.run('JSON.stringify(backupPayload())'),/试题查询/);
+const resumedLibrary = browser(undefined,new Map(figureDevice.saved));
+assert.equal(resumedLibrary.run('state.session.back'),'#figures/math?mode=saved');
+assert.equal(resumedLibrary.run('state.session.ids.join()'),'angle-lab-1,angle-lab-3');
+assert.equal(resumedLibrary.run('figurePracticeIds(figureByKey.get("angle-one"),"4").length'),0);
+assert.equal(resumedLibrary.run('figurePracticeIds(figureByKey.get("angle-one"),"0-0").length'),0);
+console.log('今日星星去重、互动题搜索、收藏和错题筛选、组内选练范围与恢复通过。');

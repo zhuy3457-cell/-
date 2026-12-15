@@ -431,8 +431,18 @@ function publicStudyShortcuts() {
   }).join('');
   return '<section class="public-study-shortcuts" aria-labelledby="publicStudyTitle"><h2 class="group-title" id="publicStudyTitle">七上公开资料拓展</h2><div class="public-study-links">'+links+'</div></section>';
 }
+function dailyStars(attempts) {
+  const unique=new Set(attempts.map(item=>item.id)).size;
+  const stars=Array.from({length:5},(_,i)=>
+    '<svg viewBox="0 0 24 24" class="'+(i<unique?'lit':'')+'" aria-hidden="true"><path d="M12 2 15.2 8.5 22.6 9.6 17.3 14.8 18.5 22 12 18.6 5.5 22 6.7 14.8 1.4 9.6 8.8 8.5Z"/></svg>'
+  ).join('');
+  return '<a class="day-goal" href="#stats" aria-label="今天已练 '+unique+' 道不同的题，目标 5 道，查看学习记录">'+
+    '<span>'+stars+'</span><b>'+(unique>=5?'今日目标达成':'今日目标 '+unique+' / 5 题')+'</b></a>';
+}
 function home() {
-  const daily = state.attempts.filter(item=>item.date===dateKey() && isActiveQuestion(item.id));
+  const todayKey=dateKey();
+  const daily = state.attempts.filter(item=>item.date===todayKey && isActiveQuestion(item.id));
+  const todaySession=[resumablePractice('practice'),savedOrdinaryPractice()].find(s=>s?.key==='daily' && s.dailyDate===todayKey);
   const single = state.session?.key.startsWith('paper-item/') && canResumePractice(state.session) ? state.session : null;
   const resumable = [...new Set([single,resumablePractice('practice'),savedOrdinaryPractice(),
     resumablePractice('mistakes')].filter(Boolean))];
@@ -445,12 +455,12 @@ function home() {
   const greeting = today.getHours()<6 || today.getHours()>=18 ? '晚上好' : today.getHours()<12 ? '上午好' : '下午好';
   return '<div class="home-page"><section class="hero">'+diaryArt+
     '<div class="hero-content"><div class="diary-date">'+icon('notebook')+dayLabel+'</div>'+
-    '<h1><span class="hero-greeting">'+greeting+'，</span>今天练什么？</h1><p>每天 5 题，温故知新。</p><div class="hero-actions">'+
-    startButton('daily','每日练习','primary','bolt')+
+    '<h1><span class="hero-greeting">'+greeting+'，</span>今天练什么？</h1>'+dailyStars(daily)+'<div class="hero-actions">'+
+    startButton('daily',todaySession?'继续每日练习':'每日练习','primary','bolt')+
     '<a class="btn secondary" href="#course">'+icon('book')+'按课练习</a>'+mixedLink()+
     '</div></div></section>'+
-    '<div class="metrics" aria-label="今日学习概况">'+metric('今日已练',daily.length+' 题','violet','pencil')+
-    metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+
+    '<div class="metrics" aria-label="今日学习概况">'+'<a href="#stats">'+metric('今日答题',daily.length+' 次','violet','pencil')+'</a>'+
+    '<a href="#stats">'+metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+'</a>'+
     '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
     continuation+subjectGrid()+
     '<section class="exam-home"><a class="exam-home-main" href="#midterms"><span class="subject-icon violet">'+icon('notebook')+
@@ -1378,6 +1388,7 @@ function start(key, backTarget, matchedIds) {
   const sameDaily = !dailyDate || (currentDailyTerm===state.term && (current.dailyDate ?? dailyDate)===dailyDate);
   if (current?.key===key && sameDaily && (!matchedIds || JSON.stringify(current.ids)===JSON.stringify(matchedIds)) && canResumePractice(current)) {
     if (kind==='one') current.back = singleMistakeBack;
+    if (kind==='figures' || (kind==='search-question' && figureByQuestion.has(id))) current.back=labReturn(backTarget,current.back);
     if (kind==='paper-item') {
       if (!Object.hasOwn(state,'beforePaperItem')) state.beforePaperItem = state.session;
       state.session = current;
@@ -1444,17 +1455,17 @@ function start(key, backTarget, matchedIds) {
   } else if (kind === 'figures') {
     const group=figureByKey.get(id);
     if (!group) return;
-    ids=group.ids;
+    ids=figurePracticeIds(group,term);
     label=activeSubjectById.get(group.subject).name+' · '+group.title;
-    back=backTarget==='#figures/'+group.subject?backTarget:'#figures';
+    back=labReturn(backTarget,'#figures');
   } else if (kind === 'search-question') {
     const question = questionById.get(id);
     if (!isActiveQuestion(id)) return;
     const topic = topicByKey.get(question.topic);
     ids = [id];
     label = topic.title+' · 单题练习';
-    back = backTarget==='#figures/'+topic.subject.id && figureByQuestion.has(id)
-      ? backTarget : studyHref(topic.key) || '#subject/'+topic.subject.id;
+    const fallback=studyHref(topic.key) || '#subject/'+topic.subject.id;
+    back=figureByQuestion.has(id)?labReturn(backTarget,fallback):fallback;
     state.term = topic.term;
   } else if (kind === 'review-section' || kind === 'review-remaining') {
     const route = reviewRouteByTopic.get(id);
@@ -1930,8 +1941,8 @@ function render(moveFocus = false) {
   document.querySelector('#mistakeBadge').textContent = mistakeIds().length || '';
   if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+courseEntry()+specialtyEntries()+subjectGrid();
   else if (page==='videos') app.innerHTML = videoLibraryPage();
-  else if (page==='figures') app.innerHTML = figureLibrary(subjectId);
-  else if (page==='figure') app.innerHTML = figurePreview(subjectId);
+  else if (page==='figures') app.innerHTML = figureLibrary(subjectId,filterQuery);
+  else if (page==='figure') app.innerHTML = figurePreview(subjectId,filterQuery);
   else if (page==='mixed') app.innerHTML = mixedPage(subject);
   else if (page==='pinyin-writing') {
     const lesson = pinyinByKey.get(subjectId);
@@ -1984,7 +1995,11 @@ function render(moveFocus = false) {
 app.addEventListener('click',event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.practiceMatches !== undefined) {
+  if (button.dataset.labClear !== undefined) {
+    figureQuery='';
+    if(location.hash==='#figures') render(true);
+    else location.hash='figures';
+  } else if (button.dataset.practiceMatches !== undefined) {
     const input = app.querySelector('#mistakeSearch');
     if (!input?.value.trim()) return;
     const scope = input.dataset.scope;
@@ -2097,6 +2112,12 @@ app.addEventListener('error',event=>{
   if (status) status.textContent = '音频无法播放，请选择可播放的 MP3 或 M4A 文件。';
 },true);
 app.addEventListener('input',event=>{
+  if (event.target.id === 'labSearch') {
+    const results=app.querySelector('#labResults');
+    figureQuery=event.target.value;
+    results.innerHTML=figureResults(results.dataset.subject,results.dataset.mode,figureQuery);
+    return;
+  }
   if (event.target.id === 'mistakeSearch') {
     const input = event.target;
     if (input.value) mistakeQueries.set(input.dataset.scope,input.value);
