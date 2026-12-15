@@ -946,7 +946,7 @@ html:has(.fig-focus[open]){overflow:hidden}
 .journal-head h1{font-size:clamp(1.55rem,3.6vw,2.12rem);margin-top:5px;letter-spacing:-.025em}
 .journal-garden{border:1px solid #b6dbd8;border-radius:24px;position:relative;isolation:isolate;background:linear-gradient(#def4f4,#f0fbf3 66%,#fbfffb);padding:17px clamp(12px,3vw,34px) 20px;overflow:hidden;color:#204f56;box-shadow:0 3px 0 #bdceca35}
 .journal-garden:before{position:absolute;content:"";inset:0;z-index:-1;background:radial-gradient(ellipse at 85% 10%,#fff5c693,transparent 38%),linear-gradient(115deg,transparent 25%,#ffffff42 25% 33%,transparent 33% 37%,#ffffff42 37% 40%,transparent 40%)}
-.garden-title h2{font-size:clamp(1.25rem,2.4vw,1.55rem);letter-spacing:-.02em}
+.garden-title h2{display:flex;align-items:center;gap:8px;font-size:clamp(1.25rem,2.4vw,1.55rem);letter-spacing:-.02em}
 .garden-title nav{gap:6px}
 .garden-title a,.journal-limits nav a,.journal-clear{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:6px 12px;color:#1e5c5b;font-size:.9rem;font-weight:600;background:#ffffffc4;border:1px solid #b7dad5;border-radius:12px}
 .garden-title a:hover{background:#fff;border-color:#4e9a93}
@@ -963,7 +963,7 @@ html:has(.fig-focus[open]){overflow:hidden}
 .garden-pot[aria-current]{background:#ffffff94;box-shadow:inset 0 0 0 2px #378777}
 .garden-pot[aria-current]>span{background:#247366;color:white}
 .garden-pot:hover{background:#ffffff85}
-.garden-butterfly{position:absolute;top:8%;left:12%;height:auto;width:clamp(20px,4vw,48px);transform:rotate(15deg);z-index:1;pointer-events:none}
+.garden-butterfly{height:auto;width:clamp(25px,4vw,36px);transform:rotate(15deg);pointer-events:none}
 .garden-info{gap:5px 14px;line-height:1.6}
 .garden-info strong{color:#175953;font-size:1.06rem}
 .journal-garden .garden-tip{font-size:.875rem}
@@ -997,7 +997,7 @@ html:has(.fig-focus[open]){overflow:hidden}
   .garden-pot:hover .garden-sprig,.today-plant:hover .garden-sprig,.garden-pot:focus-visible .garden-sprig{transform-box:view-box;transform-origin:50% 69%;animation:sprout-wave .7s ease-out}
   .journal-garden .garden-butterfly{animation:garden-flight 3.8s ease-in-out 1}
   @keyframes sprout-wave{25%{transform:rotate(8deg)}60%{transform:rotate(-5deg)}85%{transform:rotate(2deg)}}
-  @keyframes garden-flight{0%,100%{transform:rotate(15deg)}35%{transform:translate(50%,-24%) rotate(-4deg)}70%{transform:translate(88%,22%) rotate(32deg)}}
+  @keyframes garden-flight{0%,100%{transform:rotate(15deg)}35%{transform:translate(2px,-4px) rotate(-4deg)}70%{transform:translate(4px,2px) rotate(32deg)}}
 }
 
 /* Quiz reading tools stay reachable while reading long materials. */

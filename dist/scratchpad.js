@@ -70,16 +70,18 @@ if (typeof customElements!=='undefined') {
     footer{font-size:.875rem;color:#446480;text-align:center;padding:6px;flex:none;background:#f2f8ff}
     @media(max-width:990px){.bar button{padding:6px;min-width:0;flex:1}.bar button span{display:none}}
     @media(max-width:740px),(max-height:520px){
-      dialog{width:100vw;height:100vh;height:100dvh;border-radius:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+      dialog{width:100%;height:100vh;height:100dvh;border-radius:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
       aside{padding:10px 14px;flex-basis:35%}
-      header{padding:4px 8px 4px 14px}
+      header{padding:4px 12px 4px 14px}
       header button{padding:5px}
       .bar{padding:3px 5px}
       footer{padding:4px}
     }
     @media(max-width:620px),(orientation:portrait) and (max-width:900px){
       .work{flex-direction:column}
-      aside{flex:0 1 auto;max-height:30%;min-height:0}
+      aside{flex:0 1 auto;max-height:35%;min-height:0}
+      aside:has(.diagram){max-height:40%}
+      aside svg.diagram{display:block;height:min(17vh,138px);height:min(17dvh,138px)}
       .board{flex:1 0 40%}
     }
     @media(max-width:350px){header strong svg{display:none}}

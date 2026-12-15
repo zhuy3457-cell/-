@@ -71,10 +71,10 @@ const journal = (() => {
       (filter.day||!filter.week?period(end,'这 7 天'):'')+
       (filter.day||filter.week?`<a href="${historyLink(subject)}">全部日期</a>`:'');
     return `<section class="journal-garden" aria-labelledby="gardenTitle">
-      <div class="garden-title"><h2 id="gardenTitle">七日花园</h2>
+      <div class="garden-title"><h2 id="gardenTitle">七日花园${gardenButterfly()}</h2>
         <nav aria-label="切换花园日期">${actions}</nav></div>
       <p>每天练 1 题发芽，3 题结苞，5 题开花。同一题每天只算一次。</p>
-      <div class="garden-sill">${gardenButterfly()}<div class="garden-strip">${pots}</div></div>
+      <div class="garden-sill"><div class="garden-strip">${pots}</div></div>
       <div class="garden-info" role="status"><strong>${title}</strong>
       <span>${visible.length?'全科共练 '+snap.count+' 道不同的题，作答 '+visible.length+' 次，订正成功 '+snap.fixed+' 次。':'这段时间还没有练习记录。'}</span></div>
       <p class="garden-tip">点花盆看当天记录。答错后再次答对，算一次订正成功。</p>
