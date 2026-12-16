@@ -13,7 +13,7 @@ const accountResume = (() => {
   const available=()=>!document.documentElement?.hasAttribute('data-offline') &&
     (location.protocol==='https:' || (location.protocol==='http:' && ['127.0.0.1','localhost'].includes(location.hostname)));
   function persist() { localStorage.setItem(settingKey,JSON.stringify(config)); }
-  function schedule(delay=1200) {
+  function schedule(delay=750) {
     if (!available() || !config.enabled || applying) return;
     if (busy) { pending=true; return; }
     clearTimeout(timer);
@@ -130,7 +130,7 @@ const accountResume = (() => {
     return document.activeElement?.matches?.('textarea,input:not([type="checkbox"]),[contenteditable="true"]') ||
       !!document.querySelector('pinyin-writing')?.hasPointerDown;
   }
-  async function sync(enable=false,choice=null,manual=false) {
+  async function sync(enable=false,choice=null,manual=false,expected='') {
     if (!available() || (!config.enabled && !enable)) return;
     if (busy) { pending=true; return; }
     clearTimeout(timer);
@@ -140,7 +140,7 @@ const accountResume = (() => {
     let changed=false;
     notice='正在核对云端进度…'; refresh();
     try {
-      const remote=await request('',null);
+      const remote=await request('',null,expected||config.account);
       if (epoch!==started) return;
       if (!/^[a-f0-9]{64}$/.test(remote.account)) throw new Error('无法确认当前登录账号。');
       if (enable && !config.enabled) {
@@ -210,6 +210,7 @@ const accountResume = (() => {
         historyStamp=stamp;
       }
       notice=deferred?'编辑结束后会接收其他设备的进度。':conflicts.length?'有 '+conflicts.length+' 项进度需要选择。':pending?'正在核对最新改动…':'已同步到当前账号。';
+      return !deferred && !conflicts.length && (pending?'pending':true);
     } catch (e) {
       if (epoch===started) notice=e instanceof TypeError?'网络暂时不可用，本机进度已保留。':e.message;
     } finally {

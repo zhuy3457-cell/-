@@ -363,6 +363,7 @@ function staticResponse(request,path) {
 export default {
   fetch(request,env) {
     const url = new URL(request.url);
+    if (url.pathname==='/api/backup-pull' || url.pathname==='/api/backup-status') return backupEndpoint(request,env,url);
     if (url.pathname==='/mcp') return mcpResponse(request,env,url.origin);
     if (url.pathname==='/api/offline-edition') return offlineEditionResponse(request.method,STATIC_ASSETS);
     if (url.pathname==='/api/account-resume') return accountResumeResponse(request,env,url);

@@ -81,7 +81,7 @@ const workerParts = await Promise.all([
   readFile(join(webRoot,'answer-rules.js'),'utf8'),
   // Include just these standalone builders. The HTML is assembled on demand from STATIC_ASSETS.
   offlineEditionHtml.toString(), offlineEditionResponse.toString(),
-  ...['catalog.js','study-store.js','account-resume.js','index.js'].map(file=>readFile(join(siteRoot,'worker',file),'utf8'))
+  ...['catalog.js','study-store.js','account-resume.js','mac-backup.js','index.js'].map(file=>readFile(join(siteRoot,'worker',file),'utf8'))
 ]);
 const manifest = join(siteRoot,'.openai','hosting.json');
 await Promise.all(['.openai','dist/.openai','dist/server','drizzle'].map(path=>mkdir(join(output,path),{recursive:true})));

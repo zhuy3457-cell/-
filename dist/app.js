@@ -2065,7 +2065,7 @@ function render(moveFocus = false) {
     }
   }
   else if (page==='favorites') app.innerHTML = favoritePage();
-  else if (page==='transfer') app.innerHTML = workspaceCopy.panel();
+  else if (page==='transfer') { app.innerHTML = workspaceCopy.panel(); workspaceCopy.checkMac(); }
   else if (page==='stats') app.innerHTML = statsPage(historyScope(subjectId),Number(courseKey),filterQuery);
   else if (page==='record') app.innerHTML = recordPage(subjectId,courseKey,Number(recordPageNumber),filterQuery);
   else if (page==='quiz') app.innerHTML = quizPage();

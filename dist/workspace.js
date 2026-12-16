@@ -134,8 +134,9 @@ const workspaceCopy=(()=>{
     }
     return results.join('\n');
   }
-  async function restoreHomework(rows) {
-    const {account}=await request('account-resume');
+  async function restoreHomework(rows,expected='') {
+    const {account}=await request('account-resume',expected);
+    if(expected && account!==expected) throw Error('登录已更换，请重新确认工作区。');
     if(!/^[a-f0-9]{64}$/.test(account) || !accountResume.matches(account)) throw Error('请检查当前登录和续答设置。');
     let added=0;
     for(let i=0;i<rows.length;i+=20) {
@@ -147,6 +148,25 @@ const workspaceCopy=(()=>{
     return '已核对 '+rows.length+' 条聊天作业，其中新增 '+added+' 条。';
   }
   const button=(action,label,style='secondary')=>'<button type="button" class="btn '+style+'" data-transfer="'+action+'"'+(busy?' disabled':'')+'>'+label+'</button>';
+  let connection='正在查看这台 Mac 的备份状态…',lastCheck=0;
+  async function checkMac(force=false) {
+    if(offline() || location.hash!=='#transfer' || typeof fetch!=='function' || !document.getElementById?.('macReceipt')) return;
+    if(!force && Date.now()-lastCheck<8000) return;
+    lastCheck=Date.now();
+    try {
+      const response=await fetch('/api/backup-status',{cache:'no-store',credentials:'same-origin'});
+      if(response.status===403) connection='当前工作区未连接 Mac。恢复旧进度后，请重新配对。';
+      else {
+        if(!response.ok) throw Error();
+        const data=await response.json();
+        const stamp=data.saved?new Date(data.saved).toLocaleString('zh-CN'):'';
+        connection=!stamp?'等待这台 Mac 首次保存。':
+          (Date.now()-data.checked>180000?'Mac 暂未连接':data.current?'已同步的记录已备份到 Mac':'有新进度等待 Mac 保存')+' · 上次保存于 '+stamp;
+      }
+    } catch { connection='暂时查不到备份状态，请检查网络或登录。'; }
+    const node=document.getElementById('macReceipt');
+    if(node) node.textContent=connection;
+  }
   function panel(){
     const portable=offline();
     const current=canResumePractice(state.session)?state.session:null;
@@ -155,12 +175,12 @@ const workspaceCopy=(()=>{
       (candidate.previous?'<p>本机保存了 '+candidate.homework.length+' 条聊天作业。</p>':'<p>'+esc(summary(candidate))+'</p><small>'+esc(candidate.createdAt?new Date(candidate.createdAt).toLocaleString('zh-CN'):'旧版学习记录')+
       (candidate.legacy?' · 旧版备份没有完整性校验':candidate.cloud?' · 含原工作区云端快照':' · 本机存档')+'</small>')+
       (selected?'<p>将与这台设备的记录合并。相同作答只计一次，进度冲突时保留本机版本。'+
-        (accountResume.enabled()?'本机已开启账号续答，合并后会按当前设置同步。':'不会自动开启账号续答。')+'</p>'+
-        '<div class="move-actions">'+button('apply','确认恢复到本机','primary')+button('cancel','取消')+'</div>':
+        (accountResume.enabled()?'本机已开启账号续答，合并后会按当前设置同步。':'仅恢复到本机时，不会开启账号续答。')+(!portable?'选择「恢复并同步」会开启账号续答，并将题库作答、收藏、续练、拼音笔迹和聊天作业同步到当前登录的工作区。':'')+'</p>'+
+        '<div class="move-actions">'+button('apply','确认恢复到本机',portable?'primary':'secondary')+(!portable?button('move','恢复并同步到本工作区','primary'):'')+button('cancel','取消')+'</div>':
         '<div class="move-actions"><a class="btn primary" href="'+(current?'#quiz':'#home')+'">'+
           (current?'接着做第 '+(current.index+1)+' 题':'回到学习首页')+'</a><a class="btn secondary" href="#stats">查看学习记录</a></div>'+
         '<details><summary>查看合并明细</summary><p class="move-text">'+esc(receipt)+'</p></details>'+
-        (!portable?'<p>新工作区需要单独开启「账号续答」。聊天里的外部作业需另行恢复。</p><div class="move-actions"><a class="btn secondary" href="#stats/sync">同步与备份</a>'+
+        (!portable && !homeworkDone?'<p>新工作区可开启「账号续答」。如需恢复聊天作业，请使用下方按钮。</p><div class="move-actions"><a class="btn secondary" href="#stats/sync">同步与备份</a>'+
         (candidate.homework.length && !homeworkDone?button('homework','将 '+candidate.homework.length+' 条聊天作业写入本工作区'):'')+'</div>':''))+
         (candidate.homework.length?'<details><summary>查看随身版里的聊天作业</summary>'+candidate.homework.map(row=>'<article><small>'+esc(row.date)+' · '+(row.ok?'答对':'待复习')+'</small><p>'+esc(row.prompt)+'</p>'+
         (row.reference?'<p>参考答案　'+esc([row.reference].flat().join('、'))+'</p>':'')+(row.explanation?'<p>'+esc(row.explanation)+'</p>':'')+'</article>').join('')+'</details>':'')+'</section>':'';
@@ -168,7 +188,12 @@ const workspaceCopy=(()=>{
       '<header class="move-header"><div><h1>换工作区，接着学</h1><p>保留同一套题库和学习记录。原站还能打开时，直接在原站继续就好。</p></div>'+
       '<span aria-hidden="true">'+diaryCat+'</span></header>'+
       '<div role="status" class="move-status" '+(status?'':'hidden')+'>'+esc(status)+(download?'<a class="btn secondary" download="'+esc(download.name)+'" href="'+esc(download.url)+'">重新下载</a>':'')+'</div>'+
-      reply+'<div class="move-steps"><section><h2>'+icon('download')+(portable?'保存新进度':'带走这间练习室')+'</h2>'+
+      reply+(!portable?'<section class="move-review"><h2>'+icon('monitor')+'Mac 自动备份</h2>'+
+        '<strong id="macReceipt" role="status">'+esc(connection)+'</strong>'+
+        '<p>'+(accountResume.enabled()?'本机已开启账号续答。':'本机未开启账号续答。请先开启，让练习传到原站。')+
+        '配对的 Mac 唤醒并联网时，约每 10 秒检查一次已同步记录。仅在浏览器保存的草稿不会自动带走。</p>'+
+        '<small>换区后，选取 Mac 个人文件夹中「苏学练习室 / 自动备份 / 最新进度.json」，再点「恢复并同步到本工作区」。</small>'+
+        '<div class="move-actions"><a class="btn secondary" href="#stats/sync">'+(accountResume.enabled()?'查看账号续答':'设置账号续答')+'</a>'+button('check','刷新备份状态')+'</div></section>':'')+'<div class="move-steps"><section><h2>'+icon('download')+(portable?'保存新进度':'带走这间练习室')+'</h2>'+
       '<p>本机已有 '+state.attempts.length+' 条作答、'+retainedFavoriteIds().length+' 道收藏。'+(portable?'练习后请导出最新存档。原文件中的进度不会自动更新。':'打包当前程序、题库、讲解视频和本机进度，同时读取本工作区的云端记录。')+'</p>'+
       '<div class="move-actions">'+(portable?button('local','保存最新进度','primary'):button('full','下载带进度的随身版','primary')+button('data','只下载进度'))+'</div>'+
       '<small>含简答草稿和拼音笔迹。文件未加密，请私下保存，不要上传到公开仓库。</small></section>'+
@@ -214,6 +239,7 @@ const workspaceCopy=(()=>{
   }
   async function run(action,file) {
     if(busy) return;
+    if(action==='check') return checkMac(true);
     if(action==='choose') return document.getElementById('moveInput').click();
     if(action==='cancel') { candidate=null; restored=false; status=''; refresh(); return; }
     busy=true;
@@ -227,6 +253,19 @@ const workspaceCopy=(()=>{
         const pack=await parse(file?await file.text():embedded());
         candidate=pack; receipt=''; restored=false; homeworkDone=false;
         status=pack.legacy?'已读取旧版学习记录。':'文件校验通过，请核对内容。';
+      } else if(action==='move' && candidate && !offline()) {
+        check(candidate);
+        const {account}=await request('account-resume');
+        if(!/^[a-f0-9]{64}$/.test(account) || !accountResume.matches(account)) throw Error('请先确认当前登录的工作区。');
+        receipt=apply(candidate);
+        if(/无法|重试/.test(receipt)) throw Error('部分内容未写入本机，请保留原存档，检查浏览器空间后重试。');
+        let done=await accountResume.sync(true,null,true,account);
+        for(let i=0;i<3 && done==='pending';i++) done=await accountResume.sync(false,null,false,account);
+        if(done!==true) throw Error('本机已合并，云端同步尚未完成。请在「账号续答」核对冲突和网络后重试。');
+        const note=candidate.homework.length?await restoreHomework(candidate.homework,account):'';
+        homeworkDone=true;
+        restored=true;
+        status='已同步到本工作区。'+note+' 新站如需继续自动备份，请确认下方 Mac 连接状态。';
       } else if(action==='apply' && candidate) {
         receipt=apply(candidate); restored=true;
         status=/无法|重试/.test(receipt)?'有部分内容没有写入，请查看合并明细并保留文件。':'本机现在有 '+state.attempts.length+' 条题库作答、'+retainedFavoriteIds().length+' 道收藏。';
@@ -240,6 +279,7 @@ const workspaceCopy=(()=>{
     } finally { busy=false; refresh(); }
   }
   function init() {
+    if(!offline()) window.setInterval?.(()=>{if(!document.hidden) checkMac();},12000);
     if(state.workspaceHomework?.length) {
       candidate={local:{attempts:state.attempts},homework:state.workspaceHomework,previous:true};
       restored=true; receipt='本机已保留上次导入的聊天作业。';
@@ -249,5 +289,5 @@ const workspaceCopy=(()=>{
       run('inside');
     }
   }
-  return {panel,run,init,readCloud,cloudBackup,seal,parse,insert,apply,restoreHomework};
+  return {panel,run,init,checkMac,readCloud,cloudBackup,seal,parse,insert,apply,restoreHomework};
 })();

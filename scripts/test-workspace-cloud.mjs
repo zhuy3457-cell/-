@@ -54,7 +54,7 @@ function workspace(t,name) {
     assert.ok(result && !result.isError,result?.content?.[0]?.text);
     return result.structuredContent;
   }
-  return {fetch,chat,session};
+  return {fetch,chat,session,env,origin};
 }
 
 // Use the same JS sent by the Worker, with separate storage for each browser.
@@ -245,4 +245,67 @@ test('cloud progress that changes between the manifest and a field read cannot b
   assert.equal(changed,true);
   const retry=await exporting.run('workspaceCopy.readCloud()');
   assert.equal(retry.cloud.labProgress[0].selected,'60');
+});
+
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {createHash} from 'node:crypto';
+import {persist,lastSaved} from './mac/backup.mjs';
+
+test('the Mac retains a verified copy after the original workspace vanishes, then restores and syncs once',async t=>{
+  const original=workspace(t,'automated'),target=workspace(t,'clean');
+  const {origin,env}=original;
+  const owner=original.session.owner;
+  const first=browser(original.fetch);
+  first.run("state.attempts=[{id:'rational-1',ref:'a1',date:'2026-12-15',ok:false}];save()");
+  await first.sync();
+  await seedHomework(original);
+  const {privateKey,publicKey}=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const publicData=Buffer.from(await webcrypto.subtle.exportKey('raw',publicKey)).toString('base64');
+  env.SUXUE_BACKUP_PAIR=JSON.stringify({owner,origin,publicKey:publicData});
+  const pull=async (last='none',at=Math.floor(Date.now()/1000))=>{
+    const proof=await webcrypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},privateKey,
+      new TextEncoder().encode(['suxue-v1',origin,at,last].join('\n')));
+    return worker.fetch(new Request(origin+'/api/backup-pull',{method:'POST',headers:{
+      'X-Suxue-Saved':last,'X-Suxue-Time':String(at),'X-Suxue-Proof':Buffer.from(proof).toString('base64')
+    }}),env);
+  };
+  assert.equal((await original.fetch('/api/backup-pull',{method:'POST'})).status,403);
+  assert.equal((await pull('none',1)).status,403);
+  const snapshot=await (await pull()).json();
+  assert.equal(snapshot.backup.records.length,22);
+  assert.ok(!JSON.stringify(snapshot).includes(owner));
+  const status=async()=>await (await original.fetch('/api/backup-status')).json();
+  assert.equal((await status()).saved,0);
+  const dir=mkdtempSync(join(tmpdir(),'suxue-recover-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const edition=await load('api/offline-edition');
+  const hash=createHash('sha256').update(edition).digest('hex');
+  await persist(dir,edition,snapshot);
+  const last=lastSaved(dir,hash,true);
+  assert.equal(last,snapshot.revision);
+  assert.equal((await (await pull(last)).json()).unchanged,true);
+  assert.equal((await status()).current,true);
+  original.session.owner='other';
+  assert.equal((await original.fetch('/api/backup-status')).status,403);
+  original.session.owner=owner;
+  first.run("state.attempts.push({id:'rational-1',ref:'a2',date:'2026-12-16',ok:true});save()");
+  await first.sync();
+  assert.equal((await status()).current,false);
+  const revised=await (await pull(last)).json();
+  assert.notEqual(last,revised.revision);
+  await persist(dir,edition,revised);
+  await assert.rejects(persist(dir,edition,snapshot),/INCOMPLETE/);
+  assert.equal(lastSaved(dir,hash,true),revised.revision);
+  const next=browser(target.fetch);
+  next.context.data=readFileSync(join(dir,'最新进度.json'),'utf8');
+  for(let i=0;i<2;i++){
+    await next.run('workspaceCopy.run("file",{text:async()=>data})');
+    await next.run('workspaceCopy.run("move")');
+    assert.match(next.run('workspaceCopy.panel()'),/已同步到本工作区/);
+    assert.equal((await target.chat('get_progress',{})).attempts,23);
+  }
+  const phone=browser(target.fetch);
+  await phone.sync();
+  assert.equal(phone.run('state.attempts.length'),2);
 });
