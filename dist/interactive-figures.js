@@ -216,7 +216,7 @@ function validLabSession(session){
   if (kind==='search-question') {
     return subset===undefined && figureByQuestion.has(id) && session.ids.length===1 && session.ids[0]===id;
   }
-  const group=kind==='figures' && figureByKey.get(id);
+  const group=kind==='atlas' && subset ? mathAtlas.nodes.get(id) : kind==='figures' && figureByKey.get(id);
   if (!group) return false;
   const ids=figurePracticeIds(group,subset);
   return ids.length>0 && ids.length===session.ids.length && ids.every((q,i)=>session.ids[i]===q);
@@ -238,7 +238,7 @@ function labResumeCards(){
   for (const s of [state.session,...Object.values(state.practiceArchive)]) {
     if (!canResumePractice(s) || sessions.has(s.key)) continue;
     const legacy=s.key.startsWith('figures/') || (s.key.startsWith('search-question/') && s.back.startsWith('#figures'));
-    if (!legacy && !s.key.startsWith('lab/')) continue;
+    if (s.key.startsWith('lab/atlas/') || (!legacy && !s.key.startsWith('lab/'))) continue;
     if (s!==state.session && !s.draftTouched && !s.answers.length && !s.selected) continue;
     sessions.set(s.key,s);
   }

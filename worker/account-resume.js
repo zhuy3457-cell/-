@@ -7,14 +7,15 @@ const resumeAccountTag = owner => resumeDigest('suxue-account-resume-v1/'+owner)
 const resumeDigestPattern = /^[a-f0-9]{64}$/;
 // A lab slot identifies the exact questions, including the order of a filtered group.
 function labResumeIds(field) {
-  const match=/^s:lab\/(figures|search-question)\/([A-Za-z0-9._-]+)(?:\/(\d+(?:-\d+)*))?$/.exec(field);
+  const match=/^s:lab\/(figures|search-question|atlas)\/([A-Za-z0-9._-]+)(?:\/(\d+(?:-\d+)*))?$/.exec(field);
   if (!match || field.length>502) return null;
   const [,kind,key,subset]=match;
   if (kind==='search-question') {
     return !subset && Object.values(STUDY.figureIds).some(ids=>ids.includes(key)) ? [key] : null;
   }
-  if (!Object.hasOwn(STUDY.figureIds,key)) return null;
-  const ids=STUDY.figureIds[key];
+  const groups=kind==='atlas'?STUDY.atlasIds:STUDY.figureIds;
+  if (!Object.hasOwn(groups,key) || (kind==='atlas' && !subset)) return null;
+  const ids=groups[key];
   if (!subset) return ids;
   const positions=subset.split('-');
   if (!positions.every((p,i)=>String(Number(p))===p && Number(p)<ids.length &&

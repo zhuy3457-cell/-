@@ -464,7 +464,7 @@ function home() {
     '<div class="metrics" aria-label="今日学习概况">'+'<a href="'+historyLink('',1,{day:todayKey})+'">'+metric('今日答题',daily.length+' 次','violet','pencil')+'</a>'+
     '<a href="'+historyLink('',1,{day:todayKey})+'">'+metric('今日正确率',percent(daily.filter(x=>x.ok).length,daily.length),'green','target')+'</a>'+
     '<a class="home-mistakes" href="#mistakes">'+metric('待复练错题',mistakeIds().length+' 题','orange','notebook')+'</a></div>'+
-    continuation+subjectGrid()+
+    continuation+mathAtlas.entry()+livebook.entry()+subjectGrid()+
     '<section class="exam-home"><a class="exam-home-main" href="#midterms"><span class="subject-icon violet">'+icon('notebook')+
     '</span><span><strong>各市期中卷</strong><small>2026 年秋 · '+midtermCities.size+' 市期中选题</small></span></a>'+
     '<a class="btn secondary" href="#midterms/huaian/all">淮安选卷</a></section>'+
@@ -533,10 +533,10 @@ function subjectPage(subject) {
   const rows = topics.map(({topic,questions})=>{
     const mastered = questions.filter(q=>done.has(q.id)).length;
     const key = 'topic/'+topic.key+(level==='all'?'':'/'+level);
-    return '<div class="row topic-row"><div><h3>'+topic.title+'</h3><p>'+topic.description+'</p><p>已答对 '+mastered+' / '+questions.length+' 题</p></div><div class="saved-actions">'+lessonLink(topic.key)+startButton(key,'做练习')+'</div></div>';
+    return '<div class="row topic-row"><div><h3>'+topic.title+'</h3><p>'+topic.description+'</p><p>已答对 '+mastered+' / '+questions.length+' 题</p></div><div class="saved-actions">'+livebook.links(topic.key)+lessonLink(topic.key)+startButton(key,'做练习')+'</div></div>';
   }).join('');
   const review = state.term==='上' ? [...reviewCollections].filter(([,collection])=>collection.subject===subject.id).map(([route,collection])=>reviewEntry(route,collection)).join('') : '';
-  return pageHead(subject.name, termName()+' · 按知识点看讲解、做练习',bankLink)+figureEntry(subject)+courseEntry(subject)+review+advancedEntry(subject)+'<section><div class="section-head"><h2 class="group-title">知识点</h2><div class="section-actions">'+mixedLink(subject.id,'本学科组卷')+termTabs()+'</div></div>'+filters+
+  return pageHead(subject.name, termName()+' · 按知识点看讲解、做练习',bankLink)+(subject.id==='math'?mathAtlas.entry():'')+livebook.entry(subject.id)+figureEntry(subject)+courseEntry(subject)+review+advancedEntry(subject)+'<section><div class="section-head"><h2 class="group-title">知识点</h2><div class="section-actions">'+mixedLink(subject.id,'本学科组卷')+termTabs()+'</div></div>'+filters+
     (rows ? '<div class="topic-list">'+rows+'</div>' : '<p class="empty" role="status">本册暂无这个难度的题。可以选择「不限难度」查看所有知识点。</p>')+'</section>';
 }
 function courseEntry(subject) {
@@ -633,7 +633,7 @@ function courseDetail(course,subject) {
   const done = correctQuestionIds();
   const pending = course.ids.filter(id=>!done.has(id)).length;
   const current = savedOrdinaryPractice() ?? resumablePractice('practice');
-  const canResume = current?.back===course.href;
+  const canResume = current?.back===course.href || (current?.back==='#livebook/'+course.key && current.key.startsWith('course/'+course.key+'/'));
   const unit = course.key.startsWith('unit-');
   const nextGroup = course.groups.find(group=>group.ids.some(id=>!done.has(id))) ?? course.groups[0];
   const printedLesson = course.textbook && lessonByTopic.get(course.key);
@@ -658,7 +658,7 @@ function courseDetail(course,subject) {
     (course.shortAnswers?.some(task=>task.draftKey) ? '<button type="button" class="btn secondary" data-short-answer-jump>写材料简答</button>' : '');
   return pageHead(esc(course.title),subject.name+' · 七年级'+course.term+'册'+
     (course.textbook ? ' · 教材第 '+course.textbook.page+' 页' : '')+' · '+courseProgress(course.ids,done),back)+
-    '<p class="course-description">'+esc(course.description)+'</p>'+
+    '<p class="course-description">'+esc(course.description)+'</p>'+livebook.links(course.key)+
     (printedLesson ? lessonContent(printedLesson) : '')+(course.textbook ? studyLinks : '')+
     '<div class="actions course-actions">'+actions+'</div>'+
     '<section class="course-list"><h2 class="group-title">选择题组</h2><div class="topic-list">'+groups+'</div></section>'+
@@ -855,7 +855,7 @@ function reviewPage(route,key) {
     return startButton('review-section/'+unit.key+'/'+section.key,label,'secondary');
   }).join('')+'</div>' : '';
   return '<article class="lesson-page">'+pageHead(esc(unit.title),esc(unit.range)+' · '+esc(unit.description),'<a class="crumb" href="'+base+'">'+collection.title+'</a>')+
-    timeline+'<div class="section-head geo-review-head"><h2>'+(collection.noteHeading ?? '问答复习卡')+'</h2><div class="section-actions">'+targetedPractice+practice+'</div></div>'+sections+'<div class="geo-notes'+branches+'">'+notes+'</div>'+shortAnswer+
+    livebook.links(unit.key)+timeline+'<div class="section-head geo-review-head"><h2>'+(collection.noteHeading ?? '问答复习卡')+'</h2><div class="section-actions">'+targetedPractice+practice+'</div></div>'+sections+'<div class="geo-notes'+branches+'">'+notes+'</div>'+shortAnswer+
     (refs?'<details class="geo-references"><summary>查阅参考来源</summary><ul class="reference-list">'+refs+'</ul></details>':'')+'</article>';
 }
 function advancedPage(selected) {
@@ -908,7 +908,7 @@ function lessonPage(topic) {
   const back = '<a class="crumb" href="#subject/'+topic.subject.id+'">返回'+topic.subject.name+'</a>';
   const refs = referenceItems(topic.sources);
   return '<article class="lesson-page">'+pageHead(topic.title,topic.subject.name+' · 七年级'+topic.term+'册',back)+
-    lessonContent(lesson)+'<div class="actions">'+practice+'</div>'+(refs?'<ul class="reference-list" aria-label="教材参考">'+refs+'</ul>':'')+'</article>';
+    livebook.links(topic.key)+lessonContent(lesson)+'<div class="actions">'+practice+'</div>'+(refs?'<ul class="reference-list" aria-label="教材参考">'+refs+'</ul>':'')+'</article>';
 }
 const empty = (heading, copy, glyph) => '<div class="empty"><span class="metric-icon">'+icon(glyph)+'</span><h2>'+heading+'</h2><p>'+copy+'</p><a class="btn primary" href="#bank">去学科题库</a></div>';
 const recentMistakeLimit = 10;
@@ -1422,7 +1422,7 @@ function start(key, backTarget, matchedIds) {
   let ids, label, back, worksheet;
   if (key.startsWith('lab/')) key=key.slice(4);
   const [kind, id, term, count, difficulty] = key.split('/');
-  const lab = kind==='figures' || (kind==='search-question' && figureByQuestion.has(id));
+  const lab = kind==='atlas' || kind==='figures' || (kind==='search-question' && figureByQuestion.has(id));
   const questionSubject = kind==='one' ? questionById.get(id)?.subject : undefined;
   const allowedMistakeBack = [mistakesHref(questionSubject),mistakesHref(questionSubject,true),mistakesHref('',true)];
   const singleMistakeBack = allowedMistakeBack.includes(backTarget) ? backTarget : '#mistakes';
@@ -1433,6 +1433,8 @@ function start(key, backTarget, matchedIds) {
   const currentDailyTerm = current?.dailyTerm ?? topicByKey.get(questionById.get(current?.ids[0])?.topic)?.term;
   const sameDaily = !dailyDate || (currentDailyTerm===state.term && (current.dailyDate ?? dailyDate)===dailyDate);
   if ((lab || current?.key===key) && sameDaily && (!matchedIds || JSON.stringify(current?.ids)===JSON.stringify(matchedIds)) && canResumePractice(current)) {
+    if (kind==='topic' && backTarget?.startsWith('#livebook/')) current.back=backTarget;
+    if (kind==='course' && courseByKey.has(id)) current.back=backTarget==='#livebook/'+id?backTarget:courseByKey.get(id).href;
     if (kind==='one') current.back = singleMistakeBack;
     if (kind==='record-one') current.back = recordReturn(backTarget);
     if (kind==='figures') current.back=labReturn(backTarget,current.back);
@@ -1442,7 +1444,8 @@ function start(key, backTarget, matchedIds) {
       state.session = current;
       save();
     } else activatePractice(current);
-    location.hash = 'quiz';
+    if(location.hash==='#quiz') render(true);
+    else location.hash = 'quiz';
     return;
   }
   if (kind === 'paper' || kind === 'paper-item') {
@@ -1456,6 +1459,12 @@ function start(key, backTarget, matchedIds) {
     const validPath = /^#midterms(?:\/[a-z]+\/[a-z]+)?$/.test(path);
     const filters = validPath ? new URLSearchParams(query).toString() : '';
     back = validPath ? path+(filters?'?'+filters:'') : '#midterms';
+  } else if (kind === 'atlas') {
+    const point=mathAtlas.nodes.get(id);
+    if(!point || !term || key!=='atlas/'+id+'/'+term) return;
+    ids=figurePracticeIds(point,term);
+    label=point.name+' · '+ids.length+' 题';
+    back='#atlas/'+id;
   } else if (kind === 'mixed') {
     if (!enabledStudyTerms.includes(term)) return;
     if (id!=='all' && !activeSubjectById.has(id)) return;
@@ -1486,7 +1495,7 @@ function start(key, backTarget, matchedIds) {
       label = course.title+' · '+group.title;
     }
     state.term = course.term;
-    back = course.href;
+    back = backTarget==='#livebook/'+id ? backTarget : course.href;
   } else if (reviewRouteByStart.has(kind)) {
     const route = reviewRouteByStart.get(kind);
     const collection = reviewCollections.get(route);
@@ -1685,7 +1694,7 @@ function diagramFigure(diagram) {
   const source = diagram.source ? ' <a class="crumb" href="'+esc(diagram.source)+'" target="_blank" rel="noopener">'+esc(diagram.credit ?? '图片来源')+'</a>' : '';
   const caption = diagram.caption || source ? '<figcaption>'+esc(diagram.caption ?? '')+source+'</figcaption>' : '';
   const text = diagram.readable ? '<details class="diagram-text"><summary>查看图中数据</summary><p>'+esc(diagram.alt)+'</p></details>' : '';
-  return '<figure class="question-figure"><img class="material-diagram" src="'+esc(diagram.src)+'" alt="'+esc(diagram.alt)+'">'+caption+'</figure>'+text;
+  return '<figure class="question-figure"><img class="material-diagram'+(diagram.atlas?' atlas-pic':'')+'" src="'+esc(diagram.src)+'" alt="'+esc(diagram.alt)+'">'+caption+'</figure>'+text;
 }
 const hasQuestionVisual = question => !!(question.diagram || question.numberLine || question.table);
 function materialBlankMarker(question) {
@@ -1925,7 +1934,7 @@ function quizPage() {
   if (!isActiveSession(s)) return empty('选择一组练习','可以按学科与知识点开始练习。','pencil');
   const reviewBack = reviewCollections.get(s.back.slice(1).split('/')[0]);
   const backLabel = reviewBack?.returnLabel ?? (s.back==='#recall' ? '口袋复习卡' : s.back.startsWith('#midterms') ? '各市期中卷' : s.back.startsWith('#mixed') ? '组卷设置' : s.back.startsWith('#learn/') ? '讲解'
-    : s.back.startsWith('#course/') ? '本课练习' : s.back.startsWith('#advanced') ? '综合提升' : s.back.startsWith('#packs') ? '专项题组' : ({'#figures':'互动图实验室','#mistakes':'错题本','#home':'首页','#stats':'学习记录','#favorites':'题目收藏'}[s.back.split('/')[0]] ?? '学科'));
+    : s.back.startsWith('#atlas/') ? '知识地图' : s.back.startsWith('#livebook/') ? '互动课本' : s.back.startsWith('#course/') ? '本课练习' : s.back.startsWith('#advanced') ? '综合提升' : s.back.startsWith('#packs') ? '专项题组' : ({'#figures':'互动图实验室','#mistakes':'错题本','#home':'首页','#stats':'学习记录','#favorites':'题目收藏'}[s.back.split('/')[0]] ?? '学科'));
   const back = '<a class="crumb" href="'+esc(s.back)+'">返回'+backLabel+'</a>';
   const paper = worksheetItems(s);
   if (endOfSession(s)) {
@@ -1952,7 +1961,7 @@ function quizPage() {
       return '<li data-correct="'+answer.ok+'"><details '+(answer.ok?'':'open')+'><summary><span class="result-status '+(answer.ok?'is-correct':'is-wrong')+'">'+(answer.ok?'答对':'答错')+'</span>'+esc(title)+'</summary>'+readingMaterial(question,hasQuestionVisual(question))+comparison+answerExplanation(question,answer)+'<div class="result-actions">'+favoriteButton(question.id)+lessonLink(question.topic)+'</div></details></li>';
     }).join('');
     return '<section class="quiz">'+pageHead('练习完成',esc(s.label),back)+'<div class="metrics">'+metric('已作答',s.ids.length+' 题','violet','pencil')+metric(fromMistakes?'本轮订正':'答对',right+' 题','green','check')+metric(fromMistakes?'本轮待复练':'正确率',fromMistakes?wrong+' 题':percent(right,s.ids.length),'orange','target')+'</div><div class="actions">'+(paperResult && wrong ? nextAction+retry : retry+nextAction)+'</div>'+
-      journal.finish(s)+'<section class="result-review" id="answerReview" data-result-view="'+view+'"><div class="section-head result-review-head"><h2 class="group-title">本组答题回顾</h2>'+filter+'</div><ul id="answerReviewList">'+overview+'</ul></section></section>';
+      (s.key.startsWith('lab/atlas/')?mathAtlas.returnLinks():'')+journal.finish(s)+'<section class="result-review" id="answerReview" data-result-view="'+view+'"><div class="section-head result-review-head"><h2 class="group-title">本组答题回顾</h2>'+filter+'</div><ul id="answerReviewList">'+overview+'</ul></section></section>';
   }
   const q = questionById.get(s.ids[s.index]);
   const item = paper.get(q.id);
@@ -1977,7 +1986,7 @@ function quizPage() {
       '<p><b>正确答案</b>　'+esc(q.correct)+'</p>' : '';
   const feedback = submitted ? '<section class="feedback '+(submitted.ok?'good':'bad')+'" id="feedback" aria-labelledby="feedbackTitle" tabindex="-1">'+
     '<h2 id="feedbackTitle">'+(submitted.ok?'答对了 <span aria-hidden="true">🎉</span>':'答错了，已加入错题本')+'</h2>'+comparison+answerExplanation(q,submitted)+
-    lessonLink(q.topic,'crumb feedback-lesson')+'</section>' : '';
+    mathAtlas.feedback(q,submitted)+livebook.links(q.topic)+lessonLink(q.topic,'crumb feedback-lesson')+'</section>' : '';
   const submitButton = submitted
     ? '<button type="button" class="btn primary" id="nextQuestion">'+(s.index+1===s.ids.length?'查看结果':'下一题')+'</button>'
     : '<button type="submit" class="btn primary" id="submitAnswer" '+(q.steps || q.blanks || value?'':'disabled')+'>提交答案</button>';
@@ -2014,14 +2023,16 @@ function render(moveFocus = false) {
   }
   const subject = activeSubjectById.get(subjectId);
   const quizNav = ({'#home':'home','#mistakes':'mistakes','#stats':'stats','#favorites':'favorites'})[state.session?.back?.split('/')[0]] ?? 'bank';
-  const view = reviewCollections.has(page) ? 'bank' : {bank:'bank',recall:'bank',mixed:'bank',difficulty:'bank',videos:'bank',figures:'bank',figure:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',transfer:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
+  const view = reviewCollections.has(page) ? 'bank' : {atlas:'bank',livebook:'bank',bank:'bank',recall:'bank',mixed:'bank',difficulty:'bank',videos:'bank',figures:'bank',figure:'bank',advanced:'bank',packs:'bank',subject:'bank',course:'bank',learn:'bank',mistakes:'mistakes',favorites:'favorites',stats:'stats',transfer:'stats',record:'stats',quiz:quizNav}[page] ?? 'home';
   for (const link of document.querySelectorAll('[data-nav]')) {
     if (link.dataset.nav===view) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
   document.querySelector('#weekNote').innerHTML = recentStudyWeek(new Date());
   document.querySelector('#mistakeBadge').textContent = mistakeIds().length || '';
-  if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+courseEntry()+specialtyEntries()+subjectGrid();
+  if (page==='bank') app.innerHTML = '<div class="bank-header">'+pageHead('学科题库','按学科和册次查看讲解或选择练习。',homeLink)+mixedLink()+'</div>'+mathAtlas.entry()+livebook.entry()+courseEntry()+specialtyEntries()+subjectGrid();
+  else if (page==='atlas') app.innerHTML=mathAtlas.page(subjectId);
+  else if (page==='livebook') app.innerHTML = livebook.page(subjectId,courseKey);
   else if (page==='videos') app.innerHTML = videoLibraryPage();
   else if (page==='recall') app.innerHTML = recallPage();
   else if (page==='figures') app.innerHTML = figureLibrary(subjectId,filterQuery);
@@ -2079,6 +2090,9 @@ function render(moveFocus = false) {
 app.addEventListener('click',event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if (['era','mask','verify','reveal','answer'].some(k=>button.dataset[k]!==undefined) && button.closest('.hm-page,.hm-clock')) return humanities.handle(button);
+  if (button.dataset.angle!==undefined || button.dataset.side!==undefined) return mathAtlas.interact(button);
+  if (button.dataset.lb) return livebook.update(button,button.dataset.lb);
   if (button.dataset.transfer!==undefined) return workspaceCopy.run(button.dataset.transfer);
   if (button.dataset.recall!==undefined) handleRecall(button);
   else if (button.dataset.quizTool!==undefined) setQuizTool(button);
@@ -2199,6 +2213,17 @@ app.addEventListener('error',event=>{
   if (status) status.textContent = '音频无法播放，请选择可播放的 MP3 或 M4A 文件。';
 },true);
 app.addEventListener('input',event=>{
+  if (event.target.type==='text' && event.target.closest?.('.hm-lines')) {
+    event.target.parentElement.querySelector('small').textContent='';
+    return;
+  }
+  if (event.target.type==='range' && event.target.closest('[data-sheet]')) return livebook.update(event.target);
+  if(event.target.id==='atlasSearch'){
+    const value=event.target.value;
+    app.querySelector('.atlas-tabs').hidden=!!value.trim();
+    app.querySelector('#atlasList').innerHTML=mathAtlas.list(event.target.dataset.unit,mathAtlas.snapshot(),value);
+    return;
+  }
   if (event.target.id === 'labSearch') {
     const results=app.querySelector('#labResults');
     figureQuery=event.target.value;

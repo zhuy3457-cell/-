@@ -29,6 +29,7 @@ for (const name of inputs) {
 }
 const studyJson = vm.runInContext(`JSON.stringify({
   enabledTerms:enabledStudyTerms,
+  atlasIds:Object.fromEntries([...mathAtlas.nodes].map(([key,node])=>[key,node.ids])),
   figureIds:Object.fromEntries([...figureByKey].map(([key,group])=>[key,group.ids])),
   subjects:activeSubjects.map(({id,name})=>({id,name})),
   topics:allTopics.map(({key,title,term,description,subject,questions,sources})=>({

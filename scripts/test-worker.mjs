@@ -1676,3 +1676,30 @@ test('old homework IDs and no-key reviews survive restore; malformed, mixed and 
   assert.deepEqual((await (await destination.get()).json()).attempts.at(-1),retired);
   assert.ok((await call('query_courses',{subject:'music'},target)).isError);
 });
+
+test('math atlas course, diagram, numeric and structured marking, isolated resume',async()=>{
+  const scope_id='course:cnm_004';
+  const lesson=await good('explain_topic',{scope_id});
+  assert.match(lesson.teaching[0].reasoning,/原点|单位|方向|数轴/);
+  const bank=await good('draw_questions',{scope_id,count:4});
+  const pictured=bank.questions.find(q=>q.question_id==='cnm_004_q3');
+  assert.ok(pictured.diagram.alt);
+  assert.equal((await request(new URL(pictured.diagram.url).pathname)).status,200);
+  const grade=await good('grade_homework',{record:false,submissions:[
+    {question_id:'cnm_004_q3',answer:'C'},
+    {question_id:'cnm_005_q4',answer:'-0.5'},
+    {question_id:'cnm_058_q5',answer:[40,100]},
+    {question_id:'cnm_041_q1',answer:'是'}
+  ]});
+  assert.equal(grade.correct,3);
+  const owner='synthetic-atlas',route='/api/account-resume';
+  const {account}=await (await request(route,{owner})).json();
+  const key='lab/atlas/cnm_058/0-2', value={...labSnapshot(key,['cnm_058_q1','cnm_058_q3'],'d'),back:'#atlas/cnm_058'};
+  const field=route+'?field='+encodeURIComponent('s:'+key);
+  const send=v=>request(field,{method:'POST',owner,headers:{Origin:origin,'Content-Type':'application/json','X-Suxue-Account':account},body:JSON.stringify({value:v,base:null})});
+  assert.equal((await send({...value,ids:value.ids.slice().reverse()})).status,400);
+  assert.equal((await send(value)).status,200);
+  assert.equal((await send({...value,selected:''})).status,409);
+  assert.deepEqual((await (await request(field,{owner})).json()).value,value);
+  assert.equal((await request(field,{owner:'another-student'})).status,404);
+});

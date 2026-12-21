@@ -1201,3 +1201,146 @@ footer a[href="#transfer"]{color:#375e86;font-weight:650;text-decoration:underli
   .move-header{gap:6px}
   .move-link span{display:grid;gap:1px}
 }
+
+/* 七上互动课本 */
+.lb-entry{margin-top:16px;background:linear-gradient(105deg,#f0ecff,#ecf9f6)}
+.lb-link{display:inline-block;margin:6px 10px 6px 0}
+.lb-tabs{display:flex;gap:5px;margin-bottom:18px;flex-wrap:wrap}
+.lb-tabs a{padding:9px 16px;border-radius:30px;font-weight:600}
+.lb-tabs a[aria-current]{background:var(--accent);color:white}
+.lb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:16px}
+.lb-card,.lb-panel,.lb-follow{border:1px solid var(--line);border-radius:18px;padding:18px;background:white;min-width:0}
+.lb-card{display:grid;gap:8px;align-content:start}
+.lb-card:hover{border-color:var(--accent)}
+.lb-card small{color:#087669;font-weight:700}
+.lb-card svg,.lb-art svg{width:100%;height:auto;background:#f7f8fe;border-radius:13px;margin-bottom:8px;overflow:visible}
+.lb-card svg{max-height:165px}
+.lb-stage{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(230px,1fr);gap:24px;align-items:center}
+.lb-panel h2,.lb-follow h2{font-size:1.05rem;line-height:1.65;margin-bottom:15px}
+.lb-tools label{display:block;font-weight:600}
+.lb-tools output{float:right;color:var(--accent)}
+.lb-tools input{display:block;clear:both;width:100%;height:40px;accent-color:var(--accent);margin:4px 0 12px}
+.lb-art p,.lb-credit,.lb-status{line-height:1.7;font-size:.91rem;color:var(--muted)}
+.lb-status{min-height:26px;color:#086255;font-weight:600;margin-top:10px}
+.lb-follow,.lb-credit{margin-top:18px}
+.lb-credit a{color:var(--accent-dark);text-decoration:underline}
+@media(max-width:780px){.lb-stage{grid-template-columns:1fr;gap:14px}.lb-panel,.lb-follow{padding:14px}.lb-tabs a{padding:8px 12px}.lb-entry .pack-entry-label{display:none}}
+
+/* 七上语文与历史 */
+.hm-portals,.hm-unit>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.hm-portals a,.hm-banner{position:relative;isolation:isolate;overflow:hidden;padding:22px;border:1px solid #cde4de;border-radius:18px;background:linear-gradient(115deg,#edf9f7,#daede9);color:#125f57}
+.hm-portals a:last-child{border-color:#f0dfc8;background:linear-gradient(115deg,#fff8e9,#f7e6cd);color:#84451a}
+.hm-portals a:after,.hm-banner:after{content:"";position:absolute;inset:0 0 0 auto;width:46%;z-index:-1;background:currentColor;opacity:.15;clip-path:polygon(0 100%,30% 63%,41% 72%,78% 24%,100% 49%,100% 100%)}
+.hm-portals a:before,.hm-banner:before{content:"";position:absolute;top:14%;right:20%;width:32px;height:32px;background:#df7747;opacity:.4;border-radius:50%;z-index:-1}
+.hm-portals strong,.hm-banner strong{display:block;font-size:1.24rem;margin:7px 0}
+.hm-portals span,.hm-banner p,.hm-extra,.hm-hint{font-size:.88rem;line-height:1.7}
+.hm-banner,.hm-now,.hm-next{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.hm-banner{margin:0 0 15px;padding:12px 20px}
+.hm-banner a,.hm-out a,.hm-now a,.hm-extra a,.hm-next a{font-weight:650;color:#175e59;line-height:1.7}
+.hm-banner a{background:white;border-radius:12px;padding:8px 14px}
+.hm-jump,.hm-dates,.hm-out{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0}
+.hm-jump a,.hm-dates button,.hm-out a,.hm-lines button{border:1px solid #e2dfef;background:#fff;border-radius:10px;padding:9px 13px;font-size:.88rem}
+.hm-jump a[aria-current=true],.hm-dates button[aria-pressed=true],.hm-answers button[aria-pressed=true]{color:#fff;background:var(--accent);border-color:var(--accent)}
+.hm-unit h2,.hm-page h2,.hm-clock h2{margin:0 0 12px;font-size:1.05rem;line-height:1.65}
+.hm-unit{margin-top:22px}
+.hm-unit a{display:flex;align-items:center;gap:13px;font-weight:650;padding:16px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.hm-unit a b{background:#eef1fc;color:var(--accent);border-radius:10px;font-size:.9rem;min-width:36px;line-height:36px;text-align:center}
+.hm-unit small{display:block;color:var(--muted);font-size:.82rem;margin-top:6px;font-weight:400}
+.hm-unit i{margin-left:auto;color:var(--accent);font-size:1.2rem}
+.hm-page>section,.hm-clock,.hm-context{margin:16px 0;background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;line-height:1.8}
+.hm-context .btn{margin:8px 12px 0 0}
+.hm-now,.hm-note{background:#f0f8f6;color:#175e59;padding:12px 15px;border-radius:10px}
+.hm-route{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.hm-route span{display:flex;align-items:center;gap:10px;color:#17665c;background:#edf8f5;padding:6px 11px;border-radius:10px;font-size:.93rem}
+.hm-route span+span:before{content:"›";color:#378577}
+.hm-answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hm-answers button{padding:12px;text-align:left;line-height:1.65;border:1px solid #dfd9fa;color:#423580;background:#f7f6ff;border-radius:10px}
+.hm-answers button:hover,.hm-unit a:hover,.hm-jump a:hover,.hm-portals a:hover,.hm-dates button:hover{border-color:var(--accent)}
+.hm-feedback:not(:empty){margin-top:14px;color:#165c56;background:#eff9f8;padding:13px;border-radius:12px}
+.hm-page details{border-top:1px solid var(--line);padding:10px 2px}
+.hm-page details p{margin:8px 0}
+.hm-page summary{font-weight:650;color:var(--accent-dark);cursor:pointer}
+.hm-words details b{color:#16635c}
+.hm-lines{margin:10px 0 15px}
+.hm-lines>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0}
+.hm-lines span{font-family:"Songti SC","SimSun",serif;letter-spacing:.055em;font-size:1.15rem;flex:1}
+.hm-lines button{color:var(--accent-dark);font-weight:650}
+.hm-lines input{border:1px solid #b7b0dc;border-radius:9px;min-width:120px;flex:1;padding:10px;font-size:16px;max-width:100%}
+.hm-lines small{width:100%;color:#175e59}
+.hm-hint{color:var(--muted);margin-top:10px}
+.hm-next{margin:22px 0}
+@media(max-width:680px){
+ .hm-portals,.hm-unit>div,.hm-answers{grid-template-columns:1fr;gap:9px}
+ .hm-portals a,.hm-page>section,.hm-clock,.hm-context{padding:15px}
+ .hm-unit a{padding:12px}
+ .hm-lines input{flex-basis:100%}
+ .hm-lines span{font-size:1.07rem;letter-spacing:.01em}
+ .hm-jump a,.hm-dates button,.hm-out a,.hm-lines button{padding:10px}
+ .lb-tabs{gap:3px}.lb-tabs a{font-size:.9rem;padding:9px}
+}
+
+/* Mathematics study map */
+.atlas-entry,.atlas-plan,.atlas-angle,.atlas-row,.atlas-rel,.atlas-drag,.atlas-help,.atlas-resume {
+  border:1px solid var(--line);border-radius:20px;background:white;padding:20px;margin:16px 0;
+}
+.atlas-entry,.atlas-row,.atlas-summary,.atlas-rel,.atlas-resume,.atlas-tabs {
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+}
+.atlas-entry{background:linear-gradient(110deg,#f2f0ff,#fff 65%,#e5f7f3);border-color:#e3dbf8}
+.atlas-entry span:nth-child(2),.atlas-row>div{flex:1;min-width:140px}
+.atlas-entry small,.atlas-node span,.atlas-plan span,.atlas-row b{display:block;color:var(--muted);font-size:.9rem;line-height:1.55;margin-top:5px}
+.atlas-entry b,.atlas-plan span{color:var(--accent-dark);font-size:.9rem}
+.atlas h2,.atlas-help b{font-size:1.17rem}
+.atlas h1{font-size:clamp(1.5rem,4vw,2rem);line-height:1.4}
+.atlas p,.atlas-help p{color:var(--muted);line-height:1.75;margin:7px 0}
+.atlas-plan{background:linear-gradient(115deg,#f0ecff,#ebf6ff 65%,#e5f8f0);border-color:#dfdef5}
+.atlas-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.atlas-plan .atlas-grid{margin-top:14px}
+.atlas-plan .atlas-grid>div,.atlas-node{background:white;padding:15px;border:1px solid #e6e3f4;border-radius:15px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;line-height:1.55}
+.atlas-plan strong,.atlas-plan a{display:block}
+.atlas-plan span{margin:0 0 4px}
+.atlas-plan a{flex:1;margin-bottom:6px}
+.atlas-plan .btn{min-height:42px}
+.atlas-summary{justify-content:space-between;margin:26px 0 10px}
+.atlas .lab-search{width:100%;margin:12px 0}
+.atlas-tabs{gap:8px;margin:16px 0 20px}
+.atlas-tabs[hidden]{display:none}
+.atlas-tabs a,.atlas-angle button{padding:10px 13px;font-size:.95rem;line-height:1.55;border-radius:13px;background:white;color:var(--ink);border:1px solid #dedaf3;min-height:44px}
+.atlas-tabs [aria-current],.atlas-angle [aria-pressed=true]{background:var(--accent);color:white;border-color:transparent}
+.atlas h3{font-size:1.05rem;margin:21px 0 12px}
+.atlas-node span{font-size:.9rem;margin-top:auto}
+.atlas-node.stage-1{background:#f1efff}
+.atlas-node.stage-1 span{color:#5a3fa7}
+.atlas-node.stage-2,.atlas-angle .miss{background:#fff3e9;border-color:#f5d9c4;color:#953b19}
+.atlas-node.stage-2 span{color:#954220}
+.atlas-node.stage-3{background:#e4f7ef;border-color:#caece0}
+.atlas-node.stage-3 span{color:#166451}
+.atlas-node:hover,.atlas-entry:hover,.atlas-tabs a:hover{border-color:var(--accent)}
+.atlas-plan a:hover,.atlas-entry:hover strong{text-decoration:underline}
+.atlas-row{margin:9px 0;padding:14px 19px;overflow-wrap:anywhere}
+.atlas-row p{color:var(--ink)}
+.atlas-angle{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;align-items:center;background:linear-gradient(120deg,#fff 40%,#ecf9f6)}
+.atlas-graph svg{width:100%;height:auto;max-height:335px;font-size:15px;font-weight:650}
+.atlas-angle .hit{background:#126952;color:white}
+.atlas-angle [role=status]{padding:12px;border-radius:12px;color:#31486c;background:#f2f4ff}
+.atlas-drag summary{cursor:pointer;color:var(--accent-dark);font-weight:650}
+.atlas-help{padding:14px;font-weight:400;color:var(--ink)}
+.atlas-help .actions,.atlas-angle .actions{margin:12px 0;display:flex;flex-wrap:wrap;gap:8px}
+.atlas-help .actions{margin-bottom:0}
+.atlas-detail .lesson-facts{margin-top:18px}
+@media(max-width:980px){.atlas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){
+ .atlas-grid,.atlas-angle{grid-template-columns:minmax(0,1fr);gap:9px}
+ .atlas-plan,.atlas-angle,.atlas-entry,.atlas-rel,.atlas-drag,.atlas-help,.atlas-row{padding:14px}
+ .atlas-plan .atlas-grid>div,.atlas-node{flex-direction:row;align-items:center;justify-content:space-between;padding:12px;gap:10px}
+ .atlas-plan a{margin:0}
+ .atlas-node span{margin:0;text-align:right;flex-shrink:0;font-size:.86rem}
+ .atlas-plan .btn,.atlas-angle button{padding:9px 12px}
+ .atlas-entry b{display:none}
+ .atlas-angle .actions{gap:6px}
+ .atlas-angle .actions button{flex:auto;min-width:52px;padding:8px}
+ .atlas-graph svg{max-height:235px}
+ .atlas-row>div{flex-basis:100%}
+ .atlas-tabs a{font-size:.89rem;padding:10px}
+}
+.material-diagram.atlas-pic{max-height:360px;object-fit:contain;background:#fff}

@@ -1824,3 +1824,45 @@ console.log('互动图题组、筛选子集、单题与每日进度各自保留�
   assert.ok(!reopenedTransfer.run('JSON.stringify(backupPayload(true)).includes("review:synthetic:0")'));
   console.log('随身版 HTML 和 JSON、校验与预览不写入、特殊字符、重复恢复、云端笔迹、普通练习和互动续练通过。');
 }
+
+// The map is computed from existing records. A wrong answer must never replace
+// the original quiz, even if the next device has no previous local storage.
+{
+  const first=browser(), second=browser();
+  assert.equal(first.run('mathAtlas.nodes.size'),67);
+  assert.equal(first.run('mathAtlas.owners.size'),654);
+  assert.equal(first.run('atlasData.flatMap(n=>n.questions).length'),297);
+  assert.equal(first.run('atlasData.flatMap(n=>n.questions).filter(q=>q.diagram).length'),29);
+  assert.ok(first.run(`[...mathAtlas.nodes.values()].every(n=>
+    n.ids.every(id=>isActiveQuestion(id)&&questionById.get(id).subject==='math') &&
+    courseByKey.has(n.id) && lessonByTopic.get(n.id).length===5 &&
+    mathAtlas.page(n.id).includes(n.name) && n.questions.every(q=>
+      answerMatches(q,q.steps?q.steps.map(x=>x.answer):q.correct) &&
+      !answerMatches(q,q.steps?q.steps.map(()=>'?'):'?') &&
+      (!q.options||q.options.filter(x=>x===q.correct).length===1)))`));
+  assert.match(first.run('mathAtlas.page("cnm_058")'),/OA 同侧.*OA 异侧.*angle-lab-2/s);
+  assert.match(first.run('mathAtlas.feedback(questionById.get("angle-lab-1"),{ok:false,raw:"10"})'),/∠BOD/);
+  first.run(`
+    start('daily');
+    start('atlas/cnm_058/0-1-2');
+    location.hash='#quiz';
+    document.querySelector('#answerInput').value='80';
+    answer(state.session,questionById.get('cnm_058_q1'));
+  `);
+  assert.match(first.run('quizPage()'),/80° 是整个角.*atlas\/cnm_058\/3-4/s);
+  assert.equal(first.run('mathAtlas.plan(mathAtlas.snapshot())[0].n.id'),'cnm_058');
+  first.run("start('atlas/cnm_058/3-4');state.session.selected='25';state.session.draftTouched=true;save()");
+  second.context.payload=JSON.parse(first.run('JSON.stringify(backupPayload())'));
+  assert.equal(second.context.payload.labProgress.length,2);
+  second.run("mergeBackup(payload);mergeBackup(payload)");
+  assert.equal(second.run('state.attempts.length'),1);
+  assert.equal(second.run('state.session.selected'),'25');
+  assert.equal(second.run('savedOrdinaryPractice().key'),'daily');
+  assert.ok(second.run(`!validLabSession({...state.session,ids:['cnm_058_q1']})`));
+  second.run("location.hash='#quiz/lab/atlas/cnm_058/0-1-2';render()");
+  assert.match(second.run('quizPage()'),/80° 是整个角/);
+  second.run(`for(const id of ['cnm_058_q1','cnm_058_q2','angle-lab-1'])
+    state.attempts.push({id,date:dateKey(),time:Date.now()+1,ok:true})`);
+  assert.equal(second.run('mathAtlas.snapshot().marks.get("cnm_058").stage'),3);
+  console.log('数学知识地图、题目判定、原题记录、同类补练、独立续答及重复恢复通过。');
+}
